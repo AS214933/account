@@ -1,0 +1,73 @@
+# Optional isolated recovery flow for Authentik 2026.11.
+# Apply only after confirming global SMTP or configuring this stage's own sender.
+version: 1
+metadata:
+  name: Hyperion 11 - Email password recovery
+  labels:
+    blueprints.goauthentik.io/instantiate: "false"
+entries:
+  - model: authentik_flows.flow
+    id: recovery
+    identifiers:
+      slug: h11-email-recovery
+    attrs:
+      name: Hyperion 11 email recovery
+      title: 通过邮箱找回密码
+      designation: recovery
+      authentication: require_unauthenticated
+  - model: authentik_stages_identification.identificationstage
+    id: identify
+    identifiers:
+      name: h11-email-recovery-identify
+    attrs:
+      user_fields: [username, email]
+      case_insensitive_matching: true
+      pretend_user_exists: true
+      show_matched_user: false
+      enable_remember_me: false
+  - model: authentik_stages_email.emailstage
+    id: verify
+    identifiers:
+      name: h11-email-recovery-verify
+    attrs:
+      use_global_settings: true
+      template: email/password_reset.html
+      subject: Hyperion 11 · 重设你的密码
+      token_expiry: minutes=20
+      recovery_max_attempts: 5
+      recovery_cache_timeout: minutes=5
+      activate_user_on_success: false
+  - model: authentik_stages_user_write.userwritestage
+    id: save
+    identifiers:
+      name: h11-email-recovery-save
+    attrs:
+      user_creation_mode: never_create
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !KeyOf identify
+      order: 10
+    attrs:
+      invalid_response_action: retry
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !KeyOf verify
+      order: 20
+    attrs:
+      invalid_response_action: retry
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !Find [authentik_stages_prompt.promptstage, [name, default-password-change-prompt]]
+      order: 30
+    attrs:
+      invalid_response_action: retry
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !KeyOf save
+      order: 40
+    attrs:
+      invalid_response_action: retry

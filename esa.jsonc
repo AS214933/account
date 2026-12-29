@@ -1,0 +1,7 @@
+{
+  "name": "hyperion-11-account",
+  "entry": "./release/esa/index.js",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "assets": { "directory": "./release/assets" }
+}

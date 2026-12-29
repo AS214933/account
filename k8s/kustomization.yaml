@@ -1,3 +1,0 @@
-namespace: account
-resources:
-  - account-backend.yaml

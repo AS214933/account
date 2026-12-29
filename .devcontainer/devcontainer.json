@@ -1,7 +1,7 @@
 // For format details, see https://aka.ms/devcontainer.json. For config options, see the
 // README at: https://github.com/devcontainers/templates/tree/main/src/ubuntu
 {
-  "name": "Account",
+  "name": "Hyperion 11 Account",
   // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
   "image": "mcr.microsoft.com/devcontainers/base:resolute",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
@@ -25,7 +25,7 @@
   // "features": {},
 
   // Use 'forwardPorts' to make a list of ports inside the container available locally.
-  "forwardPorts": [3000, 8000],
+  "forwardPorts": [3000, 4182],
   "portsAttributes": {
     "3000": {
       "label": "App",
@@ -43,7 +43,6 @@
         "Vue.volar",
         "EditorConfig.EditorConfig",
         "oxc.oxc-vscode",
-        "bradlc.vscode-tailwindcss",
         "mrmlnc.vscode-duplicate",
         "oderwat.indent-rainbow",
         "tamasfe.even-better-toml"

@@ -1,120 +1,143 @@
-// Pure helpers for talking to authentik directly from the browser. These moved
-// out of the backend when the SPA started driving flows itself; the source-URL
-// logic mirrors what routes/auth.js used to do server-side.
-
-// A flow is finished (and successful) when it hands back a redirect.
-export function isFlowComplete(challenge) {
-  return challenge?.component === 'xak-flow-redirect'
-}
-
-// authentik's browser flow views (e.g. the flow-cancel endpoint that discards the
-// current plan) live under /flows/ at the authentik root — a sibling of the
-// /api/v3 API base, NOT under it. Derive that base from the configured API URL so
-// a same-origin ("/api/v3") or an absolute ("https://auth.example.com/api/v3")
-// override both resolve correctly.
-export function flowsCancelUrl(authentikApiUrl) {
-  const base = authentikApiUrl.replace(/\/+$/, '').replace(/\/api\/v3$/, '')
-  return `${base}/flows/-/cancel/`
-}
-
-// authentik's identification challenge hands us browser-facing flow URLs
-// (passwordless_url, enroll_url, recovery_url) shaped like /if/flow/<slug>/…. To
-// drive one ourselves via the executor we only need its slug.
-export function flowSlugFromUrl(url) {
-  return url?.match(/\/if\/flow\/([^/?#]+)/)?.[1] ?? null
-}
-
-// authentik resolves an unauthenticated session to this pseudo-user.
 export function isAnonymous(user) {
-  return !user?.pk || user.username === 'AnonymousUser'
+  return !user?.pk || user.username === 'AnonymousUser' || user.is_active === false
 }
 
-// Shape an authentik user object into the trimmed record we keep in the store.
 export function toSessionUser(user) {
   return {
     pk: user.pk,
     uid: user.uid,
     username: user.username,
-    name: user.name,
-    email: user.email,
-    avatar: user.avatar,
-    isActive: user.is_active,
-    // authentik grants admin-interface access to superusers; /core/users/me/
-    // reports it as is_superuser on the self serializer.
+    name: user.name || user.username,
+    email: user.email || '',
+    avatar: user.avatar || '',
     isSuperuser: Boolean(user.is_superuser),
-    // The admin UserSerializer expands groups under `groups_obj` (with `groups`
-    // being bare UUIDs); the self serializer (/core/users/me/, what we actually
-    // use) puts the expanded objects on `groups` and has no `groups_obj`. Accept
-    // either, and either objects ({name}) or bare strings.
     groups: (user.groups_obj ?? user.groups ?? [])
       .map((group) => (typeof group === 'string' ? group : group?.name))
       .filter(Boolean)
   }
 }
 
-// Resolve an authentik-relative URL ("/source/oauth/login/google/", "/static/…")
-// into an absolute one the browser can navigate to. Same-origin in production, so
-// window.location.origin is authentik's origin; already-absolute values pass
-// through untouched.
-function absolutize(url) {
-  if (!url) {
-    return url
+// Application destinations must come from an Authentik response, never from a query parameter.
+export function safeLink(raw, origin = window.location.origin, external = false) {
+  if (
+    typeof raw !== 'string' ||
+    !raw.trim() ||
+    raw.includes('\\') ||
+    Array.from(raw).some((c) => c.charCodeAt(0) < 32)
+  )
+    return ''
+  try {
+    const url = new URL(raw, origin)
+    if (url.username || url.password || !['http:', 'https:'].includes(url.protocol)) return ''
+    if (url.origin !== origin && (!external || url.protocol !== 'https:')) return ''
+    return url.href
+  } catch {
+    return ''
   }
-  if (/^https?:\/\//i.test(url)) {
-    return url
-  }
-  return `${window.location.origin}/${url.replace(/^\/+/, '')}`
 }
 
-// Resolve the browser-facing login URL for a single source's challenge.
-//
-// Most OAuth/SAML sources (Google, GitHub, …) present as a redirect challenge: a
-// plain `to` pointing at /source/oauth/login/<slug>/. "Sign in with Apple" is the
-// exception — authentik hands back a dedicated ak-source-oauth-apple challenge
-// carrying Apple JS-SDK params and *no* `to`. We do a full-page redirect rather
-// than use that SDK, so we fall back to authentik's generic server-side login
-// endpoint, deriving the source slug from the callback redirect_uri.
-function sourceUrl(challenge) {
-  if (!challenge) {
-    return undefined
-  }
-  if (typeof challenge === 'string') {
-    return challenge
-  }
-  if (challenge.to) {
-    return challenge.to
-  }
-  const slug = challenge.redirect_uri?.match(/\/source\/oauth\/callback\/([^/]+)\/?/)?.[1]
-  if (slug) {
-    return `/source/oauth/login/${slug}/`
-  }
-  return undefined
+export function safeImage(raw, origin = window.location.origin) {
+  // Authentik also serves generated initials as data URI images. Only use in <img>.
+  if (/^data:image\/(?:png|jpeg|webp|gif|svg\+xml)[;,]/i.test(raw)) return raw
+  return safeLink(raw, origin, true)
 }
 
-// Enrich an identification challenge's `sources` with ready-to-use absolute URLs.
-// Each source becomes `{ name, icon_url, url }`, where `url` is the endpoint the
-// browser hits to start that source's OAuth round-trip. Non-source challenges
-// pass through unchanged. A source we can't resolve is logged (dev) and rendered
-// as a disabled button rather than failing silently.
-export function withSources(challenge) {
-  if (!challenge?.sources?.length) {
-    return challenge
+export function providerFor(path, allowed, origin = window.location.origin) {
+  const href = safeLink(path, origin)
+  if (!href) return null
+  const match = new URL(href).pathname.match(
+    /^\/source\/(?:oauth\/login\/([\w-]+)\/?|telegram\/([\w-]+)\/start\/?)$/
+  )
+  const slug = match?.[1] || match?.[2]
+  return slug && allowed.includes(slug) ? { slug, href } : null
+}
+
+export function loginProviders(challenge, allowed, origin = window.location.origin) {
+  return (challenge?.sources || []).flatMap((source) => {
+    const target = providerFor(source.challenge?.to || source.challenge, allowed, origin)
+    return target ? [{ ...target, name: source.name, icon: safeImage(source.icon_url, origin) }] : []
+  })
+}
+
+export function flowQuery(search) {
+  // Preserve opaque OAuth state byte-for-byte. UI-only parameters never reach the executor.
+  return search
+    .replace(/^\?/, '')
+    .split('&')
+    .filter(
+      (part) => !['h11_native', 'returnTo'].includes(new URLSearchParams(part).keys().next().value)
+    )
+    .join('&')
+}
+
+export function errorsFor(challenge, key) {
+  const messages = challenge?.response_errors?.[key] ?? []
+  if (!Array.isArray(messages)) return ''
+  return messages
+    .map((e) => (typeof e === 'string' ? e : e?.string || e?.message))
+    .filter(Boolean)
+    .join(' ')
+}
+
+export function deliveryError(result) {
+  const failure = '无法发送验证码，请重试。'
+  if (result?.component !== 'ak-stage-authenticator-validate') return failure
+  for (const [key, messages] of Object.entries(result.response_errors ?? {})) {
+    if (!Array.isArray(messages)) return failure
+    for (const item of messages) {
+      const message = typeof item === 'string' ? item : item?.string
+      // Only this exact validation result is expected from a selection without a code.
+      if (key === 'non_field_errors' && message === 'Empty response') continue
+      return message || failure
+    }
   }
+  const problem = result.flow_info?.messages?.find((m) => m.level === 'error')
+  return problem ? problem.message || failure : ''
+}
+
+export function humanError(e) {
+  const status = e?.statusCode ?? e?.status
+  if (status === 429) return '操作太频繁，请稍后再试。'
+  if (status === 401 || status === 403) return '会话已过期，或当前账号没有权限。请刷新页面后重试。'
+  if (status === 404) return '此服务暂未启用，请使用其他方式。'
+  if (status === 413) return '上传的文件太大，请缩小图片后重试。'
+  if (status >= 500) return '身份服务暂时不可用，请稍后再试。'
+  // Fetch exceptions can contain query strings, including one-time tokens.
+  return '连接未完成，请检查网络后重试。'
+}
+
+export function isOwnRecord(item, user) {
+  const pk = item.user?.pk ?? item.user
+  return Boolean(user?.pk && pk != null && String(pk) === String(user.pk))
+}
+
+export function normalizeSession(session) {
+  const ua = session.user_agent ?? {}
+  const geo = session.geo_ip ?? {}
   return {
-    ...challenge,
-    sources: challenge.sources.map((s) => {
-      const url = absolutize(sourceUrl(s.challenge))
-      if (!url && import.meta.dev) {
-        console.warn(
-          `social login source "${s.name}" has no resolvable URL — add its challenge shape to sourceUrl()`,
-          s.challenge
-        )
-      }
-      return {
-        name: s.name,
-        icon_url: absolutize(s.icon_url),
-        url
-      }
-    })
+    id: session.uuid,
+    current: Boolean(session.current),
+    ip: session.last_ip || '',
+    client:
+      [ua.user_agent?.family, ua.os?.family].filter(Boolean).join(' · ') ||
+      session.last_user_agent ||
+      '未知设备',
+    location: [geo.city, geo.country].filter(Boolean).join(' · '),
+    lastUsed: session.last_used,
+    expires: session.expires
   }
+}
+
+export function deviceType(device) {
+  const type = String(device.type || device.meta_model_name || '').toLowerCase()
+  return ['webauthn', 'totp', 'static', 'duo', 'email', 'sms'].find((kind) => type.includes(kind))
+}
+
+export const deviceNames = {
+  webauthn: '通行密钥或安全密钥',
+  totp: '身份验证器应用',
+  static: '恢复码',
+  sms: '短信验证码',
+  email: '邮箱验证码',
+  duo: 'Duo 推送'
 }

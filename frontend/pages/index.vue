@@ -1,12 +1,13 @@
 <script setup>
-// The signed-in home is the account shell; there's no standalone landing page.
-// Guard for auth, then send the user to the default section. Doing the redirect
-// in middleware (before render) avoids a flash of empty content.
-definePageMeta({
-  middleware: ['auth', () => navigateTo('/account/applications')]
-})
+const auth = useAuthStore()
+if (!auth.error)
+  await navigateTo(auth.isAuthenticated ? '/account/profile' : '/login', { replace: true })
 </script>
-
 <template>
-  <div />
+  <div v-if="auth.error" class="stack">
+    <h1>暂时无法连接</h1>
+    <p role="alert">{{ auth.error }}</p>
+    <a class="primary" href="/">重试</a>
+  </div>
+  <p v-else role="status">正在打开账号中心…</p>
 </template>

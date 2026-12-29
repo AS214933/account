@@ -35,7 +35,7 @@ const COMMON = [
   'baseball',
   'sunshine',
   'princess',
-  'ietf'
+  'hyperion'
 ]
 
 // Collapse runs of the same character ("aaaa" → "a") so padding doesn't inflate the
@@ -80,13 +80,13 @@ export function passwordStrength(password) {
 
   const percent = Math.max(0, Math.min(100, Math.round((bits / FULL_BITS) * 100)))
   if (bits < 28) {
-    return { percent: Math.max(percent, 6), level: 0, label: 'Weak' }
+    return { percent: Math.max(percent, 6), level: 0, label: '偏弱' }
   }
   if (bits < 44) {
-    return { percent, level: 1, label: 'Fair' }
+    return { percent, level: 1, label: '一般' }
   }
   if (bits < 60) {
-    return { percent, level: 2, label: 'Good' }
+    return { percent, level: 2, label: '较强' }
   }
-  return { percent, level: 3, label: 'Strong' }
+  return { percent, level: 3, label: '强' }
 }

@@ -1,18 +1,45 @@
 <script setup>
-// Import the icon through Vite so it gets a hashed, base-prefixed (/app/) URL
-// rather than a raw path that wouldn't resolve at runtime.
-import faviconUrl from '~/assets/images/icon-account.svg'
-
-useHead({
-  link: [{ rel: 'icon', type: 'image/svg+xml', href: faviconUrl }]
-})
+const preference = ref('auto')
+try {
+  preference.value = localStorage.getItem('h11.theme') || 'auto'
+} catch {
+  /* no storage */
+}
+const query = window.matchMedia('(prefers-color-scheme: dark)')
+const systemDark = ref(query.matches)
+const dark = computed(
+  () => preference.value === 'dark' || (preference.value === 'auto' && systemDark.value)
+)
+const theme = computed(() => (dark.value ? 'dark' : 'light'))
+const onSystemChange = () => {
+  systemDark.value = query.matches
+}
+query.addEventListener('change', onSystemChange)
+onBeforeUnmount(() => query.removeEventListener('change', onSystemChange))
+function rotateTheme() {
+  preference.value = { auto: 'light', light: 'dark', dark: 'auto' }[preference.value] || 'auto'
+  try {
+    localStorage.setItem('h11.theme', preference.value)
+  } catch {
+    /* optional */
+  }
+}
+provide('appearance', { dark, theme, preference, rotateTheme })
+useHead(() => ({
+  titleTemplate: (title) =>
+    title && title !== 'Hyperion 11' ? title + ' · Hyperion 11' : 'Hyperion 11',
+  htmlAttrs: { 'data-theme': theme.value },
+  link: [
+    {
+      rel: 'icon',
+      type: 'image/png',
+      key: 'favicon',
+      href: '/h11/brand/favicon-' + theme.value + '.png'
+    }
+  ]
+}))
 </script>
-
 <template>
-  <!-- Dev/testing notice — disabled. Uncomment to show it again. -->
-  <!-- <DevNoticeBanner /> -->
-  <UpdateBanner />
-  <NuxtLayout>
-    <NuxtPage />
-  </NuxtLayout>
+  <NuxtRouteAnnouncer />
+  <NuxtLayout><NuxtPage :page-key="(route) => route.fullPath" /></NuxtLayout>
 </template>

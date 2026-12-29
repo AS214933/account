@@ -1,10 +1,7 @@
-// Route guard for pages that require a signed-in user.
-export default defineNuxtRouteMiddleware(async () => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const auth = useAuthStore()
-  if (!auth.ready) {
-    await auth.fetchSession()
-  }
-  if (!auth.isAuthenticated) {
-    return navigateTo('/login')
+  if (!auth.ready) await auth.fetchSession()
+  if (!auth.isAuthenticated && !auth.error) {
+    return navigateTo({ path: '/login', query: { returnTo: to.path } }, { replace: true })
   }
 })
