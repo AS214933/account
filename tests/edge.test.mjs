@@ -78,8 +78,6 @@ test('unknown flows, callbacks, admin, outposts and APIs pass through byte for b
     '/if/user/',
     '/if/flow/initial-setup/',
     '/if/flow/h11-regional-enrollment-draft/',
-    '/if/flow/default-authentication-flow/?sfe=1',
-    '/if/flow/h11-public-enrollment/?inspector',
     '/if/flow/h11-public-enrollment/?h11_native=1',
     '/.well-known/openid-configuration',
     '/outpost.goauthentik.io/auth/nginx',
@@ -108,6 +106,18 @@ test('unknown flows, callbacks, admin, outposts and APIs pass through byte for b
     })
     assert.strictEqual(actual, response, path)
     assert.equal(actual.headers.getSetCookie().length, 2)
+  }
+})
+
+test('known flow URLs stay on the custom portal despite Authentik UI flags', async () => {
+  for (const path of [
+    '/if/flow/default-authentication-flow/?sfe=1',
+    '/if/flow/h11-public-enrollment/?inspector=available',
+    '/if/flow/default-provider-authorization-explicit-consent/?inspector=available'
+  ]) {
+    const actual = await handle(req(path), { ...runtime, shell: '<!DOCTYPE html><body>portal</body>' })
+    assert.equal(actual.status, 200, path)
+    assert.match(await actual.text(), /portal/)
   }
 })
 test('origin POST is not buffered, retried or rewritten', async () => {

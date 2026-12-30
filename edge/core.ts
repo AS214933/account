@@ -22,13 +22,12 @@ export function classify(url: URL, method: string) {
   if (canonical(path) === sourceReturn && read && url.searchParams.get('h11_native') !== '1')
     return 'connected'
   if (!portalPath(path)) return 'origin'
-  if (
-    Object.hasOwn(nativeFlows, canonical(path)) &&
-    (!read ||
-      url.searchParams.get('h11_native') === '1' ||
-      url.searchParams.has('sfe') ||
-      url.searchParams.has('inspector'))
-  )
+  // Known Authentik flow URLs are entry points into the custom portal. The
+  // explicit h11_native switch remains available for the original interface.
+  // Query flags such as inspector and sfe must not silently put users back on
+  // the slower Authentik page when the portal already knows this flow.
+  if (Object.hasOwn(nativeFlows, canonical(path)) && !read) return 'origin'
+  if (Object.hasOwn(nativeFlows, canonical(path)) && url.searchParams.get('h11_native') === '1')
     return 'origin'
   return read ? 'portal' : 'reject'
 }

@@ -23,7 +23,7 @@
 - **Cloudflare** 使用现有代理站点的 Worker Routes 和 Static Assets 绑定 `ASSETS`。只在站点已支持该主机的路由时使用。不要把整个 SSO 主机改成仅服务静态文件的自定义域名。按 `routes.json` 的 `routes` 核对路径，尾部通配符使带查询的链接也能进入函数。函数再次检查精确路径，未知路径交给原站。裸根目录规则只匹配不带查询的 `/`，根目录加查询时可继续走原站，不要为此增加全站通配。
 - **ESA** 使用同一站点的函数和 Pages，并按 `esaRoutes` 配置 Host、GET / HEAD、精确路径及 `/h11/` 前缀。注意路径与尾斜杠。原版回退的请求按清单排除。默认静态文件先命中，也支持函数优先时的 `env.Assets.fetch`。不要设置 `assets.notFoundStrategy`，否则导航请求可能绕过函数。已知资源缺失必须返回 404，不得回送登录页。函数的意外未命中使用 `cdnProxy: true` 和手动重定向，必须在真实站点确认不会递归。
 - **源站** 两边均使用同一套 Authentik 会话、缓存、数据库、签名设置和时间基准。认证请求不重新用公共分线路域名做二次解析。保留外部 Host、HTTPS 协议、Origin、查询编码、Cookie、多个 Set-Cookie、CSRF 头、重定向和请求体。可信代理名单只包含实际入站代理。边缘清理不可信的客户端转发头，源站按两条链路的明确规则还原真实 IP。
-- **流量边界** 只接管清单中的门户和已核对过的 `/if/flow/{slug}/` 入口。仅 `/if/user/settings/sources` 这个关联完成地址精确跳回门户。`/api/v3/`、`/flows/`、`/application/`、`/source/`、`/if/admin/`、其他 `/if/user/`、未知流程、Telegram 原生预认证、`/ws/`、`/.well-known/`、`/outpost.goauthentik.io/`、`/static/` 和媒体资源沿用原站。切勿给 `/*`、`/if/*` 或 `/if/flow/*` 配置 SPA 兜底。原生流程请求支持 `?h11_native=1`，保留 `sfe` 和 `inspector`。
+- **流量边界** 只接管清单中的门户和已核对过的 `/if/flow/{slug}/` 入口。仅 `/if/user/settings/sources` 这个关联完成地址精确跳回门户。`/api/v3/`、`/flows/`、`/application/`、`/source/`、`/if/admin/`、其他 `/if/user/`、未知流程、Telegram 原生预认证、`/ws/`、`/.well-known/`、`/outpost.goauthentik.io/`、`/static/` 和媒体资源沿用原站。切勿给 `/*`、`/if/*` 或 `/if/flow/*` 配置 SPA 兜底。已知流程 URL 默认进入自定义门户，只有显式的 `?h11_native=1` 才回到 Authentik 原版页面。`sfe` 和 `inspector` 不再绕过门户。
 
 ## 缓存、风控和跨境
 
@@ -40,7 +40,7 @@
 - [ ] 保存两个平台当前路由、缓存和 WAF 配置及回退方式，确认可以直达原版登录和管理后台。开启邮箱找回前按 [邮件核对表](authentik.md) 独立验证。没有完成时保持 `features.emailRecovery=false`。
 - [ ] 在安全测试环境装载同一份包。先让两边的 `/h11/` 资源和状态可用，再接入测试范围内的页面。跨域预览只能检查渲染，真实 Cookie、RP ID 和 OAuth 回调必须在正确的同源环境测试。
 - [ ] 请求每一侧的 `/h11/status`，确认 `edge` 分别为 `esa` 和 `cloudflare`，`release` 相同且与清单一致。检查 HTML 的 `X-H11-Release`、CSP、`Cache-Control`、脚本 MIME、文件摘要、HTTPS 和证书。验证不存在的 JS 返回 404。
-- [ ] 确认路径未误接管。检查管理后台、原版入口、未知流程、来源回调、OIDC discovery 和 WebSocket。验证 `sfe`、`inspector`、`h11_native=1` 的原版回退。若有嵌入式登录或静默授权，单独核对 iframe 要求，门户页面默认禁止嵌入。
+- [ ] 确认路径未误接管。检查管理后台、`h11_native=1` 原版入口、未知流程、来源回调、OIDC discovery 和 WebSocket。验证带 `sfe`、`inspector` 的已知流程仍显示自定义门户。若有嵌入式登录或静默授权，单独核对 iframe 要求，门户页面默认禁止嵌入。
 - [ ] 使用隔离测试账号完成密码登录、多因素验证、真实设备通行密钥、公开和内部注册、邀请与拒绝路径、地区同意、激活链接、短信找回、邮箱变更、绑定与解绑、资料照片、关联服务、结束其他会话以及单点退出。对启用的邮箱找回补做有效和失效链接检查。
 - [ ] 真实应用发起 OIDC 授权，保留原始 state、nonce、重定向和 PKCE 参数。检查应用发起后切注册、找回、通行密钥和外部来源，再回到原应用。包括直接登录、应用授权和应用退出后退出整个账号。
 - [ ] 同一浏览器保持主机名、Cookie 和 TLS 不变，在用户名与密码、选择与提交验证码、打开激活邮件以及授权返回之间分别切换线路，双向重试。核实两边 API 命中同一会话、无重复发信、无错误缓存。对不可用的第三方服务测试可恢复错误。

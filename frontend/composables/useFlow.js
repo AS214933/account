@@ -66,7 +66,15 @@ export function useFlow(kind, { resume = false, query = '' } = {}) {
       if (serial !== id) return
       if (next.component === 'xak-flow-redirect') {
         // Origami and some external source stages are mid-flow redirects.
-        if (next.final_redirect !== false) await auth.fetchSession()
+        // A resumed OAuth flow is about to leave this origin. Avoid an extra
+        // session request before handing the authorization code to the app.
+        let sameOrigin = true
+        try {
+          sameOrigin = new URL(next.to, window.location.origin).origin === window.location.origin
+        } catch {
+          /* destination validation will show the safe error later */
+        }
+        if (next.final_redirect !== false && (!resume || sameOrigin)) await auth.fetchSession()
         if (serial !== id) return
         complete.value = true
       }

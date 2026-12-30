@@ -7,6 +7,7 @@ if (!kind) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 const auth = useAuthStore()
 const resume = Object.hasOwn(nativeFlows, path) || !!route.query.flow_token
 const isSettings = path.startsWith('/account/')
+if (isSettings && !auth.ready) await auth.fetchSession()
 if (isSettings && !auth.isAuthenticated && !auth.error) {
   await navigateTo({ path: '/login', query: { returnTo: path } }, { replace: true })
 }

@@ -9,6 +9,12 @@ import {
   CircleCheck,
   LoaderCircle
 } from '@lucide/vue'
+// Keep the first login and OAuth bundle small. These stages are only reached
+// after the executor answers with the corresponding challenge.
+const AuthenticatorStep = defineAsyncComponent(() => import('./AuthenticatorStep.vue'))
+const CaptchaStage = defineAsyncComponent(() => import('./CaptchaStage.vue'))
+const PromptFields = defineAsyncComponent(() => import('./PromptFields.vue'))
+const SetupDevice = defineAsyncComponent(() => import('./SetupDevice.vue'))
 const props = defineProps({ kind: { type: String, required: true }, resume: Boolean })
 const { kind, resume } = props
 const auth = useAuthStore()

@@ -58,8 +58,7 @@ const esaRoutes = {
   methods: ['GET', 'HEAD'],
   exact: paths.flatMap((p) => (p === '/' ? ['/'] : [p, p + '/'])),
   prefix: ['/h11/'],
-  excludeQuery: { h11_native: '1' },
-  nativeFlowExcludeKeys: ['sfe', 'inspector']
+  excludeQuery: { h11_native: '1' }
 }
 const inputs = ['core.ts', 'release.ts', 'esa.ts', 'cloudflare.ts'].map((f) =>
   readFile('edge/' + f, 'utf8')

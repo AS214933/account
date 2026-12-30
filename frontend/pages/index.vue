@@ -1,5 +1,6 @@
 <script setup>
 const auth = useAuthStore()
+if (!auth.ready) await auth.fetchSession()
 if (!auth.error)
   await navigateTo(auth.isAuthenticated ? '/account/profile' : '/login', { replace: true })
 </script>
