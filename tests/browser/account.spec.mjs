@@ -34,6 +34,89 @@ test('只有已配置的本站邮箱验证器才显示绑定入口，不预取�
   expect(configureRequests).toBe(0)
 })
 
+test('配置邮箱时继续源站计划，换线路后可提交验证码并返回双重验证', async ({ page, ak }) => {
+  await ak.signIn()
+  ak.me.is_superuser = false
+  const id = '01234567-89ab-4cde-8fab-0123456789ab'
+  const configure = '/flows/-/configure/' + id + '/'
+  const stage = {
+    object_uid: id,
+    component: 'ak-user-settings-authenticator-email',
+    configure_url: configure
+  }
+  const setup = {
+    component: 'ak-stage-authenticator-email',
+    email: 'ha**@example.org',
+    email_required: false
+  }
+  const saved = { type: 'authentik_stages_authenticator_email.EmailDevice', pk: 1, confirmed: true }
+  await page.route('**/api/v3/authenticators/all/**', (r) =>
+    r.fulfill({ json: ak.posts.length === 2 ? [saved] : [] })
+  )
+  await page.route('**/api/v3/stages/all/user_settings/**', (r) => r.fulfill({ json: [stage] }))
+  await page.route('**/flows/-/configure/**', (r) =>
+    r.fulfill({
+      status: 302,
+      headers: { location: '/if/flow/h11-email-mfa-setup/?inspector=available' }
+    })
+  )
+  ak.enqueue(
+    setup,
+    { ...setup, response_errors: { code: [{ string: '验证码错误' }] } },
+    redirect('/if/user/')
+  )
+  await page.goto('/account/mfa')
+  await page.getByRole('link', { name: '设置邮箱验证码' }).click()
+  await heading(page, '设置邮箱验证码')
+  await expect(page.getByRole('link', { name: '返回双重验证' })).toHaveAttribute('href', '/account/mfa')
+  await expect(page.getByLabel('邮箱验证码')).toHaveAttribute('autocomplete', 'one-time-code')
+  expect(ak.reads.map((r) => r.slug)).toEqual(['h11-email-mfa-setup'])
+  expect(ak.cancels).toBe(0)
+  expect(ak.posts).toHaveLength(0)
+  await ak.switchEdge('esa')
+  await type(page, '邮箱验证码', '123456')
+  await click(page, '验证并绑定')
+  await expect(page.getByRole('alert')).toContainText('验证码错误')
+  await expect(page.getByLabel('邮箱验证码')).toHaveValue('')
+  await type(page, '邮箱验证码', '000024')
+  await click(page, '验证并绑定')
+  await heading(page, '更改已保存')
+  await page.getByRole('link', { name: '返回双重验证' }).click()
+  await expect(page).toHaveURL(/\/account\/mfa$/)
+  expect(ak.posts.map((r) => r.body)).toEqual(
+    ['123456', '000024'].map((code) => ({ component: setup.component, code }))
+  )
+  expect(ak.cancels).toBe(0)
+  expect(ak.external).toEqual([])
+})
+
+test('被源站跳过或只保存了未确认设备的邮箱设置不会误报成功', async ({ page, ak }) => {
+  await ak.signIn()
+  await page.route('**/api/v3/authenticators/all/**', (r) =>
+    r.fulfill({
+      json: [
+        { type: 'authentik_stages_authenticator_email.EmailDevice', pk: 1, confirmed: false },
+        { type: 'authentik_stages_authenticator_totp.TOTPDevice', pk: 2, confirmed: true }
+      ]
+    })
+  )
+  ak.enqueue(redirect())
+  await page.goto('/if/flow/h11-email-mfa-setup/')
+  await expect(page.getByRole('alert')).toContainText('未能确认邮箱验证器已绑定')
+  await expect(page.getByText('更改已保存')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '返回双重验证' })).toHaveAttribute('href', '/account/mfa')
+  expect(ak.posts).toHaveLength(0)
+})
+
+test('邮箱验证器缺少账号地址时只提供验证主邮箱的入口', async ({ page, ak }) => {
+  await ak.signIn()
+  ak.enqueue({ component: 'ak-stage-authenticator-email', email_required: true })
+  await page.goto('/if/flow/h11-email-mfa-setup/')
+  await expect(page.getByRole('link', { name: '验证邮箱' })).toHaveAttribute('href', '/account/email')
+  await expect(page.locator('input')).toHaveCount(0)
+  expect(ak.posts).toHaveLength(0)
+})
+
 const profile = prompt(
   field('name', 'text', '昵称', { initial_value: '春日' }),
   field('h11_picture', 'file', '头像', { required: false, order: 2 }),

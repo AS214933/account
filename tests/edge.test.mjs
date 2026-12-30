@@ -75,6 +75,8 @@ test('unknown flows, callbacks, admin, outposts and APIs pass through byte for b
     '/api/v3/core/users/me/',
     '/api/v3/flows/executor/h11-internal-enrollment/?query=x',
     '/flows/-/cancel/',
+    '/flows/-/configure/01234567-89ab-4cde-8fab-0123456789ab/',
+    '/if/flow/h11-email-mfa-setup/?h11_native=1',
     '/application/o/authorize/?client_id=A',
     '/source/oauth/callback/google/?state=1',
     '/if/admin/',

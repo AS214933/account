@@ -13,6 +13,7 @@ export const pageTitles = {
   phone: '绑定或更换手机号',
   unlink: '解除手机号绑定',
   password: '修改密码',
+  emailMfa: '设置邮箱验证码',
   totp: '设置验证器',
   webauthn: '添加通行密钥',
   codes: '生成恢复码',
@@ -24,16 +25,8 @@ export const pageTitles = {
   enrollSource: '完善账号信息'
 }
 
-export const setupKinds = [
-  'settings',
-  'changeEmail',
-  'phone',
-  'unlink',
-  'password',
-  'totp',
-  'webauthn',
-  'codes'
-]
+export const mfaSetupKinds = ['totp', 'webauthn', 'codes', 'emailMfa']
+export const setupKinds = ['settings', 'changeEmail', 'phone', 'unlink', 'password', ...mfaSetupKinds]
 export const recoveryKinds = ['email', 'sms']
 export const validateStage = 'ak-stage-authenticator-validate'
 
@@ -105,7 +98,7 @@ export function destination({ kind, redirect, resume, user, returnTo, origin }) 
     return { message: '密码已重设', path: user ? '/account/profile' : '/login' }
   if (setupKinds.includes(kind)) {
     if (!user) return { error: '会话已过期，请重新登录后检查修改结果。' }
-    const mfa = ['totp', 'webauthn', 'codes'].includes(kind)
+    const mfa = mfaSetupKinds.includes(kind)
     return { message: '更改已保存', path: mfa ? '/account/mfa' : '/account/profile' }
   }
   if (!user) return { error: '没有检测到有效登录会话，请重新登录。' }

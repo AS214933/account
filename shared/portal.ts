@@ -13,6 +13,9 @@ export const flows = {
   phone: 'h11-phone-setup',
   unlink: 'h11-phone-unlink',
   password: 'default-password-change',
+  // Enter through Authentik's signed-in /flows/-/configure/<uuid>/ redirect.
+  // No direct /account link that could start a second plan or send an extra code.
+  emailMfa: 'h11-email-mfa-setup',
   totp: 'default-authenticator-totp-setup',
   webauthn: 'default-authenticator-webauthn-setup',
   codes: 'default-authenticator-static-setup',

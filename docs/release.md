@@ -1,20 +1,20 @@
-# 第七阶段准备清单
+# 双线路发布与回滚
 
-**仅供下一阶段使用。当前没有发布，没有创建或绑定云端项目，没有修改 DNSPod、回源、缓存或 Authentik。**
+门户已从同一仓库向 ESA 与 Cloudflare 发布。平台上的生产路由独立管理。每次发布后分别检查 `/h11/status`、实际页面和资源摘要。源站流程变更另见[登录配置](authentik-login.md)。
 
 ## 哪些东西一起交付
 
 | 位置 | 内容 | 对外可见性 |
 | --- | --- | --- |
 | `release/assets/` | 两端共用的 JS、CSS、字体、品牌图片及许可证 | 唯一静态资源目录，公开路径以 `/h11/` 开头 |
-| `release/cloudflare/index.js`、`release/wrangler.toml` | 已内嵌网页框架的 Cloudflare Worker 与资源绑定 | 函数入口和配置，未绑定生产路由 |
+| `release/cloudflare/index.js`、`release/wrangler.toml` | 已内嵌网页框架的 Cloudflare Worker 与资源绑定 | 函数入口和配置，路由由平台维护 |
 | `release/esa/index.js`、`release/esa.jsonc` | 同一网页框架的 ESA 函数与 Pages 配置 | 函数入口和配置，无重新构建命令 |
 | `release/routes.json` | 版本号、功能开关、两端路由建议、资源和函数 SHA-256 | 运维清单，不作为公开接口 |
 | `authentik/h11-email-recovery.yaml` | 可选的独立密码恢复流程 | 保留在源码中，单独审核，不放进边缘包 |
 
 从仓库运行 `npm run check:package` 检查目录。解压独立包后，可以在源码目录通过 `node --input-type=module -e "import {checkPackage} from './scripts/transition.mjs'; await checkPackage('解压目录')"` 检查。摘要可发现拷贝错误，校验时还要核实包的来源。
 
-不要将 `dist/`、`.output/public/`、`release/` 整个目录或源码仓库作为 Pages 的静态目录。不要让两个平台分别从 Git 重建，Nuxt 生成的构建标识和文件名可能不同。若变更了 `H11_EMAIL_RECOVERY` 或品牌资源，重新构建一份包并同时分发。
+不要将 `dist/`、`.output/public/`、`release/` 整个目录或源码仓库作为 Pages 的静态目录。两个平台从 Git 分别构建时，Nuxt 生成的构建标识可能不同。核对同一提交和功能开关，用两端实际资源摘要、跨线路加载与原版回退验证兼容性。手动交付时可以用同一个发布包。
 
 ## 单域名与回源
 
@@ -35,7 +35,7 @@
 
 ## 上线顺序与验证
 
-以下步骤只在明确开始第七阶段后执行。
+按变更范围复查以下项目。无头浏览器使用模拟账号的结果与生产账号实测分开记录。
 
 - [ ] 保存两个平台当前路由、缓存和 WAF 配置及回退方式，确认可以直达原版登录和管理后台。开启邮箱找回前按 [邮件核对表](authentik.md) 独立验证。没有完成时保持 `features.emailRecovery=false`。
 - [ ] 在安全测试环境装载同一份包。先让两边的 `/h11/` 资源和状态可用，再接入测试范围内的页面。跨域预览只能检查渲染，真实 Cookie、RP ID 和 OAuth 回调必须在正确的同源环境测试。

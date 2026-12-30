@@ -80,7 +80,7 @@ const { available: autofill, cancel: cancelAutofill } = usePasskeyAutofill(
 )
 const recovery = recoveryKinds.includes(kind)
 const back = setup
-  ? ['totp', 'webauthn', 'codes'].includes(kind)
+  ? mfaSetupKinds.includes(kind)
     ? '/account/mfa'
     : '/account/profile'
   : (recovery ? '/recover' : '/login') + continuation
@@ -307,7 +307,11 @@ function cancelConsent() {
       <CircleCheck v-if="result" class="accent" :size="34" />
       <ShieldAlert v-else-if="stage === 'ak-stage-access-denied'" class="error" :size="32" />
       <MailCheck
-        v-else-if="stage === 'ak-stage-email' || (!started && hasToken)"
+        v-else-if="
+          stage === 'ak-stage-email' ||
+          stage === 'ak-stage-authenticator-email' ||
+          (!started && hasToken)
+        "
         class="accent"
         :size="32"
       />
@@ -357,10 +361,13 @@ function cancelConsent() {
     </template>
     <template v-else-if="result">
       <a v-if="result.path === '/login'" class="primary" :href="'/login' + continuation">返回登录</a>
-      <NuxtLink v-else class="primary" :to="result.path" replace>返回账号中心</NuxtLink>
+      <NuxtLink v-else class="primary" :to="result.path" replace>{{
+        result.path === '/account/mfa' ? '返回双重验证' : '返回账号中心'
+      }}</NuxtLink>
     </template>
     <template v-else-if="!c || complete">
       <p class="hint" role="status" v-if="!error"><LoaderCircle class="spin" :size="17" /> 正在连接…</p>
+      <NuxtLink v-else-if="kind === 'emailMfa'" class="link" to="/account/mfa">返回双重验证</NuxtLink>
       <NuxtLink v-else class="link" to="/">返回账号中心</NuxtLink>
     </template>
     <form
@@ -397,6 +404,10 @@ function cancelConsent() {
       @answer="submit"
       @problem="error = $event"
     />
+    <template v-else-if="kind === 'emailMfa' && stage === 'ak-stage-authenticator-email'">
+      <p class="muted">请先在个人资料中验证账号邮箱，再设置邮箱验证码。</p>
+      <NuxtLink class="primary" to="/account/email">验证邮箱</NuxtLink>
+    </template>
     <template v-else-if="stage === 'ak-stage-email'">
       <p class="muted">
         {{
@@ -432,7 +443,7 @@ function cancelConsent() {
         <LoaderCircle class="spin" :size="17" /> 正在登录…
       </p>
       <template v-else>
-        <p class="muted">只在自己的设备上保持登录。</p>
+        <p class="muted">记住会话后可保持登录 30 天，请仅在个人设备上使用。</p>
         <button class="primary" :disabled="busy" @click="submit({ remember_me: true })">记住会话</button>
         <button class="secondary" :disabled="busy" @click="submit({ remember_me: false })">
           仅本次登录
@@ -584,13 +595,22 @@ function cancelConsent() {
         started &&
         !interrupted &&
         !complete &&
-        !resume &&
+        (!resume || kind === 'emailMfa') &&
         kind !== 'logout' &&
         !['ak-stage-access-denied', 'ak-stage-flow-error'].includes(stage)
       "
       :href="back"
       class="link inline small"
-      ><ArrowLeft :size="15" /> {{ setup ? '返回账号中心' : recovery ? '其他找回方式' : '返回登录' }}</a
+      ><ArrowLeft :size="15" />
+      {{
+        back === '/account/mfa'
+          ? '返回双重验证'
+          : setup
+            ? '返回账号中心'
+            : recovery
+              ? '其他找回方式'
+              : '返回登录'
+      }}</a
     >
     <NuxtLink
       v-if="kind === 'passkey' && !complete && !result"

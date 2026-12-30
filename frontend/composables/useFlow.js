@@ -76,6 +76,21 @@ export function useFlow(kind, { resume = false, query = '' } = {}) {
         }
         if (next.final_redirect !== false && (!resume || sameOrigin)) await auth.fetchSession()
         if (serial !== id) return
+        // A stage policy can skip setup if the address changed in another tab.
+        // A final redirect alone does not prove that a device was saved.
+        if (kind === 'emailMfa' && next.final_redirect !== false && sameOrigin && auth.user) {
+          const devices = await listAll(
+            (path, options) => ak(path, { ...options, signal }),
+            '/authenticators/all/'
+          ).catch(() => [])
+          if (serial !== id) return
+          if (!devices.some((d) => deviceType(d) === 'email' && d.confirmed === true)) {
+            complete.value = true
+            challenge.value = null
+            error.value = '未能确认邮箱验证器已绑定。请返回双重验证页面检查后重试。'
+            return
+          }
+        }
         complete.value = true
       }
       challenge.value = next
@@ -119,6 +134,8 @@ export function useFlow(kind, { resume = false, query = '' } = {}) {
     busy.value = true
     error.value = ''
     controller = new AbortController()
+    const attempt = controller
+    const timeout = setTimeout(() => attempt.abort(), 45000)
     try {
       const result = await ak(endpoint, {
         method: 'POST',
@@ -126,7 +143,7 @@ export function useFlow(kind, { resume = false, query = '' } = {}) {
           component: 'ak-stage-authenticator-validate',
           selected_challenge: device
         },
-        signal: controller.signal
+        signal: attempt.signal
       })
       if (id !== serial) return false
       error.value = deliveryError(result)
@@ -135,6 +152,7 @@ export function useFlow(kind, { resume = false, query = '' } = {}) {
       if (id === serial) error.value = humanError(e)
       return false
     } finally {
+      clearTimeout(timeout)
       if (id === serial) busy.value = false
     }
   }

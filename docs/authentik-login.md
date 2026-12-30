@@ -1,6 +1,13 @@
 # 登录配置与回滚
 
-适用版本为 Authentik 2026.11.0。这里的源站文件供审核和测试。部署门户只更新 ESA 和 Cloudflare，以下操作均未随门户执行。
+适用版本为 Authentik 2026.11.0。部署门户只更新 ESA 和 Cloudflare，源站配置由 Authentik 后台单独管理。
+
+## 2026 年 12 月 30 日生产核对
+
+- `default-authentication-login` 的基础时长仍为 `seconds=0`，`remember_me_offset` 从 `seconds=0` 改为 `days=30`，已保存并回读。普通登录和独立通行密钥共用这个阶段。两个注册流程的登录阶段保持原样。撤回时只还原偏移量。
+- 普通登录的 `default-authentication-mfa-validation` 已允许邮箱、TOTP、WebAuthn、恢复码和 Duo。独立的通行密钥登录只验证通行密钥。
+- 全局发信测试出现多次重试。专用的 `h11-email-mfa` 已创建，7 项非密码设置与公开注册的邮件连接相同。当前仍需在后台输入 SMTP 密码，选定配置流程并验证真实投递。此时没有批量创建设备，没有更改注册条件。
+- `h11-contact-confirm-email` 已加入下述换绑保护。普通用户更改地址继续走原有验证码、限流、会话和重复地址检查。
 
 ## 浏览器与会话
 
@@ -24,13 +31,24 @@ node scripts/plan-authentik-login.mjs .cache/stages.json
 
 ## 邮箱验证码
 
-[邮箱验证器蓝图](../authentik/h11-email-mfa.yaml) 只定义一个需登录的自助设置流程、一个邮件验证器阶段及其绑定。导入前先检查是否有等价阶段或同名对象。蓝图默认复用全局 SMTP，验证码有效期暂定 5 分钟。若现有注册使用独立发件设置，先在 Authentik 内确认实际发件方式。不要把 SMTP 参数交给浏览器或边缘。自助入口通过 `/api/v3/stages/all/user_settings/` 获取，遵循源站的配置链接。新配置流程尚未接入门户路由时由 Authentik 原生页面完成设置。
+[邮箱验证器蓝图](../authentik/h11-email-mfa.yaml) 供一次性导入，同名对象已存在时会停止。蓝图从 `h11-public-email-activation` 读取服务器、端口、用户名、TLS、SSL、超时和发件人，仅在导入时复制。SMTP 密码由管理员单独在 Authentik 的专用阶段中填写，注册邮件后续改动不会自动同步。验证码有效期 5 分钟。
+
+1. 在「流程与阶段 → 阶段」编辑 `h11-email-mfa`。确认全局连接未勾选、连接设置正确、模板为电子邮件 OTP。使用「修改」输入专用阶段的 SMTP 密码，配置流程选择 `h11-email-mfa-setup`。凭据只填在 Authentik 后台。
+2. 未选择配置流程时，账号中心不会显示入口，直接打开流程也无法发送验证码。设置流程及其验证器阶段都绑定了 `h11-email-mfa-setup-owner`。验证对象必须是当前已登录的活跃个人账号，地址需与当前主邮箱一致且无共享和设备冲突。自助设置需要真实验证码。
+3. 门户从 `/api/v3/stages/all/user_settings/` 读取同源配置链接，点击后通过 `/flows/-/configure/<uuid>/` 进入 `/if/flow/h11-email-mfa-setup/`。该步骤保留源站创建的计划。核对完成后回读当前账号已确认的邮箱设备，返回双重验证页。
+4. 在受控普通账号上验证收到设置邮件、绑定成功、登录时能选择邮箱且旧方式能用。邮件队列接受任务不能证明投递成功。确认前不向仅有一个登录方式的账号自动加设邮箱验证。
+
+### 已验证的邮箱变更
+
+[换绑函数](../authentik/rotate_email_device.py) 嵌入 `h11-contact-confirm-email` 的表达式策略中。在现有事务内锁定用户并核对旧邮箱后、写入 `owner.email` 之前调用 `rotate_email_device(owner, previous, address)`。返回假时中止变更。没有邮箱设备的账号保持原状。专用阶段创建且与旧邮箱一致的单个已确认设备随主邮箱更换，旧码立即失效。其他阶段、地址冲突、多设备或未确认的情况需核对后处理。原有 Passkey、TOTP 和其他验证方式不变。
+
+这项保护只作用于上述换邮箱流程。管理员直接改地址、外部身份同步和其他资料流程需要单独检查。回滚时先暂停新绑定，保留已使用的发件配置。只在确认没有依赖设备时移除该函数和调用点，避免主邮箱与验证器分离。
 
 允许 `email` 类型不会创建已确认的邮箱设备。普通邮件激活与邮箱验证器是两个阶段。已有账号的邮箱字段、活跃状态、用户自填的属性及前端表单均不能独立证明邮箱所有权。
 
 ### 普通账号的默认绑定
 
-[源站辅助模块](../scripts/authentik_email_mfa.py) 没有命令行入口，导入不会运行任务。它需要两个由源站提供的可信函数。未核验实例之前，不安装绑定，不将模块挂到登录流程。
+[源站辅助模块](../scripts/authentik_email_mfa.py) 用于离线审核和验证资格判断。它没有命令行入口，导入不会运行任务，当前未装入生产。它需要两个由源站提供的可信函数。
 
 | 输入 | 约束 |
 | --- | --- |
@@ -41,7 +59,7 @@ node scripts/plan-authentik-login.mjs .cache/stages.json
 - **新注册**在 `h11-public-enrollment` 和 `h11-internal-enrollment` 各自验证成功、完成用户写入与资格检查后生成证明。核对实际投递和验证的地址，包含可能的地址覆盖。保留原来的默认入口和 `/register/internal`。激活前、失败分支、普通登录和未验证的外部来源均不触发默认绑定。
 - **换邮箱**在 `h11-email-change` 验证新地址成功后记录原地址和新地址。在同一数据库事务内完成主邮箱更新和对应设备调整。仅允许更新本阶段创建且原地址一致的已确认设备，同时清空旧验证码、使其立即到期并保留节流状态。多设备、非本阶段设备或不一致的旧地址需要人工处理，禁止旧邮箱继续收到验证码。其他可更换邮箱的管理或同步路径也应先核查。
 
-写入仅供后续批准后在源站实施。先在隔离环境验证真实模型、回调顺序、邮件发送、并发和角色判断。通过实例现有的邮箱唯一性约束或事务锁防止同一邮箱并发登记。每个账号在外层数据库事务里重新读取证据和权限，调用 `reconcile` 的默认模式仅预检。实际写入还要求明确提供 `apply=True`，并在同一事务记录关联的设备主键、创建或调整结果和审计批次。模块不读取或改写 TOTP、Passkey、短信或恢复码。
+默认绑定前先验证真实模型、回调顺序、邮件发送、并发和角色判断。通过实例现有的邮箱唯一性约束或事务锁防止同一邮箱并发登记。每个账号在外层数据库事务里重新读取证据和权限，调用 `reconcile` 的默认模式仅预检。实际写入还要求明确提供 `apply=True`，并在同一事务记录关联的设备主键、创建或调整结果和审计批次。模块不读取或改写 TOTP、Passkey、短信或恢复码。不要在管理后台的策略测试器内执行批处理。
 
 ### 验收与撤回
 
@@ -54,6 +72,8 @@ node scripts/plan-authentik-login.mjs .cache/stages.json
 ```powershell
 node --test tests/login-plan.test.mjs
 py -3 -B -m unittest discover -s tests -p test_email_mfa.py
+# 在安装 Django 和 PyYAML 的独立测试环境中运行
+py -3 -B tests/authentik_email_sqlite.py
 npm run check:authentik -- .cache/schema.json .cache/blueprints-schema.json
 ```
 

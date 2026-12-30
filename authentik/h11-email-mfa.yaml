@@ -1,5 +1,6 @@
-# Optional Authentik 2026.11 blueprint. Never bundled into either edge release.
-# Prepare the sender and check for existing stages before importing on a test instance.
+# One-time Authentik 2026.11 import. No connection values leave Authentik.
+# After import, set the SMTP password and configure_flow in the admin form.
+# Do not enable automatic enrollment until real delivery has been confirmed.
 version: 1
 metadata:
   name: Hyperion 11 - Email authenticator
@@ -7,6 +8,7 @@ metadata:
     blueprints.goauthentik.io/instantiate: "false"
 entries:
   - model: authentik_flows.flow
+    state: must_created
     id: configure
     identifiers:
       slug: h11-email-mfa-setup
@@ -15,21 +17,96 @@ entries:
       title: 设置邮箱验证码
       designation: stage_configuration
       authentication: require_authenticated
+      denied_action: message
+      policy_engine_mode: all
   - model: authentik_stages_authenticator_email.authenticatoremailstage
+    state: must_created
     id: email
     identifiers:
       name: h11-email-mfa
     attrs:
-      configure_flow: !KeyOf configure
       friendly_name: 邮箱验证码
-      use_global_settings: true
+      use_global_settings: false
+      host: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], host]
+      port: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], port]
+      username: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], username]
+      use_tls: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], use_tls]
+      use_ssl: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], use_ssl]
+      timeout: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], timeout]
+      from_address: !AtIndex [!FindObject [authentik_stages_email.emailstage, [name, h11-public-email-activation]], from_address]
       template: email/email_otp.html
       token_expiry: minutes=5
       subject: Hyperion 11 · 登录验证码
   - model: authentik_flows.flowstagebinding
+    state: must_created
+    id: binding
     identifiers:
       target: !KeyOf configure
       stage: !KeyOf email
       order: 10
     attrs:
       invalid_response_action: retry
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies_expression.expressionpolicy
+    state: must_created
+    id: owner
+    identifiers:
+      name: h11-email-mfa-setup-owner
+    attrs:
+      execution_logging: false
+      expression: |
+        from django.core.exceptions import ValidationError
+        from django.core.validators import validate_email
+        from authentik.core.models import User
+        from authentik.stages.authenticator_email.models import AuthenticatorEmailStage, EmailDevice
+
+        http = request.http_request
+        if not http or not http.user.is_authenticated or not http.user.is_active:
+            return False
+        pending = context.get("pending_user") or http.user
+        if pending.pk != http.user.pk or not pending.email or pending.email.strip() != pending.email:
+            return False
+        try:
+            validate_email(pending.email)
+        except ValidationError:
+            return False
+        if not AuthenticatorEmailStage.objects.filter(
+            name="h11-email-mfa", configure_flow__slug="h11-email-mfa-setup",
+            use_global_settings=False
+        ).exists():
+            return False
+        if not User.objects.filter(
+            pk=pending.pk, email=pending.email, is_active=True, type__in=["internal", "external"]
+        ).exists():
+            return False
+        if User.objects.filter(email__iexact=pending.email).exclude(pk=pending.pk).exists():
+            return False
+        if EmailDevice.objects.filter(user_id=pending.pk).exists():
+            return False
+        if EmailDevice.objects.filter(email__iexact=pending.email).exists():
+            return False
+        candidate = context.get("goauthentik.io/stages/authenticator_email/email_device")
+        if candidate is not None and (
+            candidate.user_id != pending.pk or candidate.email != pending.email
+        ):
+            return False
+        return True
+  - model: authentik_policies.policybinding
+    state: must_created
+    identifiers:
+      target: !KeyOf configure
+      policy: !KeyOf owner
+      order: 10
+    attrs:
+      enabled: true
+      failure_result: false
+  - model: authentik_policies.policybinding
+    state: must_created
+    identifiers:
+      target: !KeyOf binding
+      policy: !KeyOf owner
+      order: 10
+    attrs:
+      enabled: true
+      failure_result: false

@@ -24,23 +24,43 @@ function snapshot() {
   return { login, validation }
 }
 
-test('email authenticator blueprint is opt-in, independent of sign-in and global SMTP credentials', async () => {
+test('email setup is a one-time import with no credentials or active setup link', async () => {
   const doc = parseDocument(await readFile('authentik/h11-email-mfa.yaml', 'utf8'))
   assert.deepEqual(doc.errors, [])
   const { metadata, entries } = doc.toJS()
   assert.equal(metadata.labels['blueprints.goauthentik.io/instantiate'], 'false')
-  assert.equal(entries.length, 3)
-  const [flow, stage, binding] = entries
+  assert.equal(entries.length, 6)
+  assert.ok(entries.every((entry) => entry.state === 'must_created'))
+  const [flow, stage, binding, owner, flowGuard, stageGuard] = entries
   assert.equal(flow.identifiers.slug, 'h11-email-mfa-setup')
+  assert.equal(flow.identifiers.slug, flows.emailMfa)
   assert.equal(flow.attrs.authentication, 'require_authenticated')
   assert.equal(flow.attrs.designation, 'stage_configuration')
   assert.equal(stage.model, 'authentik_stages_authenticator_email.authenticatoremailstage')
   assert.equal(stage.identifiers.name, 'h11-email-mfa')
-  assert.equal(stage.attrs.use_global_settings, true)
-  assert.ok(!('password' in stage.attrs || 'username' in stage.attrs || 'host' in stage.attrs))
-  assert.equal(stage.attrs.configure_flow, flow.id)
+  assert.equal(stage.attrs.use_global_settings, false)
+  assert.ok(!('password' in stage.attrs || 'configure_flow' in stage.attrs))
+  assert.equal(stage.attrs.token_expiry, 'minutes=5')
+  for (const field of ['host', 'port', 'username', 'use_tls', 'use_ssl', 'timeout', 'from_address']) {
+    const attr = doc.getIn(['entries', 1, 'attrs', field], true)
+    assert.equal(attr.tag, '!AtIndex')
+    assert.equal(attr.items[0].tag, '!FindObject')
+    assert.deepEqual(stage.attrs[field], [
+      ['authentik_stages_email.emailstage', ['name', 'h11-public-email-activation']],
+      field
+    ])
+  }
   assert.equal(binding.identifiers.stage, stage.id)
   assert.equal(binding.identifiers.target, flow.id)
+  assert.equal(binding.attrs.re_evaluate_policies, true)
+  assert.equal(owner.attrs.execution_logging, false)
+  assert.equal(flowGuard.identifiers.target, flow.id)
+  assert.equal(stageGuard.identifiers.target, binding.id)
+  for (const guard of [flowGuard, stageGuard]) {
+    assert.equal(guard.identifiers.policy, owner.id)
+    assert.equal(guard.attrs.enabled, true)
+    assert.equal(guard.attrs.failure_result, false)
+  }
 })
 
 test('session planning has no implicit duration and proposes only the offset with its inverse', () => {

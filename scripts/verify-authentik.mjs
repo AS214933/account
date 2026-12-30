@@ -122,7 +122,7 @@ async function validateBlueprint(file) {
   const blueprint = parseDocument(await readFile(file, 'utf8'))
   assert.deepEqual(blueprint.errors, [])
   for (const warning of blueprint.warnings)
-    assert.match(warning.message, /Unresolved tag: !(Find|KeyOf)/)
+    assert.match(warning.message, /Unresolved tag: !(FindObject|AtIndex|Find|KeyOf)\b/)
   const parsed = blueprint.toJS()
   const ids = new Map()
   for (const [index, entry] of parsed.entries.entries()) {
@@ -135,6 +135,22 @@ async function validateBlueprint(file) {
       for (const key of Object.keys(obj ?? {})) {
         const node = blueprint.getIn(['entries', index, section, key], true)
         if (!node.tag) continue
+        // Resolve only the non-secret, same-field SMTP references used by the
+        // dedicated setup stage. The importer reads the real values server-side.
+        if (node.tag === '!AtIndex') {
+          assert.equal(entry.model, 'authentik_stages_authenticator_email.authenticatoremailstage')
+          assert.equal(section, 'attrs')
+          assert.ok(
+            ['host', 'port', 'username', 'use_tls', 'use_ssl', 'timeout', 'from_address'].includes(key)
+          )
+          assert.equal(node.items[0].tag, '!FindObject')
+          const source = 'authentik_stages_email.emailstage'
+          assert.deepEqual(obj[key], [[source, ['name', 'h11-public-email-activation']], key])
+          const type = modelFor(source).properties[key].type
+          assert.equal(type, def.properties[key].type)
+          values[key] = { boolean: false, string: 'fixture@example.org', integer: 10 }[type]
+          continue
+        }
         assert.equal(def.properties[key].format, 'uuid')
         let target
         if (node.tag === '!KeyOf') {
@@ -147,7 +163,11 @@ async function validateBlueprint(file) {
           assert.equal(value, 'default-password-change-prompt')
           target = model
         }
-        if (key === 'target' || key === 'configure_flow') assert.equal(target, 'authentik_flows.flow')
+        if (key === 'target' && entry.model === 'authentik_policies.policybinding')
+          assert.ok(['authentik_flows.flow', 'authentik_flows.flowstagebinding'].includes(target))
+        else if (key === 'target' || key === 'configure_flow')
+          assert.equal(target, 'authentik_flows.flow')
+        if (key === 'policy') assert.equal(target, 'authentik_policies_expression.expressionpolicy')
         if (key === 'stage') assert.ok(target.startsWith('authentik_stages_'))
         // The importer resolves these references to database primary keys on the target instance.
         values[key] = '00000000-0000-4000-8000-000000000000'

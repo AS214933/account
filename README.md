@@ -2,7 +2,7 @@
 
 为 `sso.haori.ink` 定制的中文账号门户。用户可以登录、注册、找回密码、管理个人资料和登录安全。账号、权限、验证码、邮件、短信和会话都由同一个 Authentik 实例管理。
 
-**本仓库完成了本地实现和部署前准备。还没有绑定线上路由、修改 DNS 或导入蓝图。** 当前包默认使用短信找回密码。更换邮箱与注册激活可继续使用原有流程。邮箱找回的启用条件见下文。
+**门户已在境内 ESA 和境外 Cloudflare 上线。** 两条线路共用 Authentik。登录时可选择记住会话 30 天。邮箱验证码的发信配置、启用条件和回滚见[登录配置](docs/authentik-login.md)。当前密码找回默认使用短信，邮箱找回单独控制。
 
 [浅色登录页](docs/previews/login.png) · [深色登录页](docs/previews/dark.png) · [手机登录页](docs/previews/mobile.png) · [个人资料](docs/previews/account.png) · [手机个人资料](docs/previews/account-mobile.png)
 
@@ -18,7 +18,7 @@ npm run preview
 
 打开 [本机预览](http://127.0.0.1:4182/__preview/)，选择登录、公开注册、内部注册、找回密码或示例账号。按 Ctrl+C 可以结束。预览仅在本机监听，使用虚构数据，展示页面和表单，不连接线上身份服务。请勿输入真实密码、验证码或个人资料。完整交互由浏览器自动化测试模拟。
 
-## 一次构建，两条线路
+## 一套代码，两条线路
 
 ```text
 浏览器访问 sso.haori.ink
@@ -49,7 +49,7 @@ npm run preview
 | `/account/profile`、`/account/avatar`、`/account/profile/edit` | 个人资料、昵称和照片。照片上传及恢复默认头像走 `h11-user-settings` |
 | `/account/email` | 原有 `h11-email-change`，向新邮箱发送验证码后确认更改 |
 | `/account/phone`、`/account/phone/unlink` | 手机号绑定、更换和解绑 |
-| `/account/password`、`/account/mfa` | 修改密码、管理通行密钥、动态口令验证器和一次性恢复码 |
+| `/account/password`、`/account/mfa` | 修改密码、管理通行密钥、动态口令验证器和一次性恢复码，源站开放配置后可设置邮箱验证码 |
 | `/account/sessions` | 查看自己的登录设备、结束其他会话 |
 | `/account/applications`、`/account/groups` | 查看有权使用的应用和所属用户组 |
 | `/account/connected` | 查看、关联和解除允许的外部登录服务 |
@@ -63,7 +63,7 @@ npm run preview
 
 现有实例已经有邮件能力，两个注册激活阶段各自配置了发件参数。实例检查时没有找到可直接使用的邮箱找回密码流程。仓库提供了 [独立恢复蓝图](authentik/h11-email-recovery.yaml)，默认读取 Authentik 全局邮件配置。若仅在注册阶段配置过 SMTP，需要在 Authentik 内为新阶段配置可用的发件设置。无需把 SMTP 密码交给前端或 Worker。
 
-第七阶段在测试环境验证发信、链接失效、密码策略以及原注册不受影响后，才把公开构建开关 `H11_EMAIL_RECOVERY` 设为 `true`，重建同一份双端包。默认值为 `false`。当前注册激活、修改邮箱和短信找回独立于这个开关。
+在测试环境验证发信、链接失效、密码策略以及原注册不受影响后，才把公开构建开关 `H11_EMAIL_RECOVERY` 设为 `true`，同步重建两端。默认值为 `false`。注册激活、修改邮箱、邮箱二次验证和短信找回独立于这个开关。
 
 ## 开发和交付
 
@@ -78,7 +78,7 @@ npm run preview
 
 [验证说明](docs/verification.md) · [第七阶段操作和回滚清单](docs/release.md)
 
-发布时取同一次构建的 `release/`。其中 `assets/` 是唯一静态公开目录。两份函数、平台配置和 `routes.json` 不属于公开文件。Nuxt 的 `dist` 和 `.output/public` 只作为中间产物。不要把仓库根目录或整个发布包设成静态站点目录。
+仓库推送后两端分别构建，发布后比对脚本、样式和字体摘要。手动交付时可分发同一份 `release/`。其中 `assets/` 是唯一静态公开目录。两份函数、平台配置和 `routes.json` 不属于公开文件。Nuxt 的 `dist` 和 `.output/public` 只作为中间产物。不要把仓库根目录或整个发布包设成静态站点目录。
 
 ## 许可
 

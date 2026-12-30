@@ -35,10 +35,11 @@
 | 功能 | 流程或资源 | 核对重点 |
 | --- | --- | --- |
 | 姓名、头像和个人照片 | `h11-user-settings` | `name`、`h11_picture`、`h11_remove`，保留联系方式提示。无独立相册或第二个存储服务 |
-| 更换邮箱 | `h11-email-change` | `h11_new_address` 后验证 `h11_code` |
+| 更换邮箱 | `h11-email-change` | `h11_new_address` 后验证 `h11_code`，已绑定的专用邮箱验证器在同一事务内更新并清空旧码 |
 | 手机号 | `h11-phone-setup`、`h11-phone-unlink` | 提交号码及验证码，解绑需确认。短信设备不从 MFA 列表直接删除 |
 | 修改密码 | `default-password-change` | 核对重复输入，强度提示仅供参考。以实际密码策略为准 |
 | 双重验证 | `default-authenticator-totp-setup`、`default-authenticator-webauthn-setup`、`default-authenticator-static-setup` | 二维码在本机生成，通行密钥由浏览器创建，恢复码需确认已保存 |
+| 邮箱二次验证 | `h11-email-mfa-setup` | 源站提供配置链接后显示。保留原计划，提交验证码后回读已确认设备，不预取邮件 |
 | 找回密码 | `h11-sms-recovery` 和待启用的 `h11-email-recovery` | 仅使用短信或当前主邮箱。短信和邮箱验证设备需先选中触发发送，再单独提交 `code` |
 | 设备、会话 | `/authenticators/all/`、`/core/authenticated_sessions/` | 使用当前用户设备接口，按用户名查询会话再核对所属用户，当前会话只能通过退出结束 |
 | 应用、组 | `/core/applications/`、`/core/users/me/` | 根据登录身份读取，过滤隐藏或没有可用地址的应用，组成员关系只读 |
