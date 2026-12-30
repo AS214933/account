@@ -3,6 +3,7 @@ import { canonical, host, nativeFlows, portalPath, sourceReturn } from '../share
 export type Runtime = {
   platform: 'cloudflare' | 'esa'
   shell: string
+  worker: string
   version: string
   scriptHashes: string
   origin: (request: Request) => Promise<Response>
@@ -15,9 +16,8 @@ export function classify(url: URL, method: string) {
   if (path.startsWith('/h11/')) {
     if (!read) return 'reject'
     if (path === '/h11/status') return 'status'
-    return /^\/h11\/(?:brand|_nuxt)\/[\w./-]+$/.test(path) ||
-      path === '/h11/LICENSE.txt' ||
-      path === '/h11/sw.js'
+    if (path === '/h11/sw.js') return 'worker'
+    return /^\/h11\/(?:brand|_nuxt)\/[\w./-]+$/.test(path) || path === '/h11/LICENSE.txt'
       ? 'asset'
       : 'missing'
   }
@@ -75,15 +75,34 @@ export async function handle(request: Request, runtime: Runtime): Promise<Respon
   const route = classify(url, request.method)
   if (route === 'origin') return runtime.origin(request)
   const head = request.method === 'HEAD'
+  if (route === 'worker') {
+    // Serve from both functions even when ESA delivers static files before invoking the function.
+    return new Response(head ? null : runtime.worker, {
+      headers: {
+        'Cache-Control': 'no-store, max-age=0',
+        'Service-Worker-Allowed': '/',
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff'
+      }
+    })
+  }
   if (route === 'asset') {
     // Assets receive no Cookie, Authorization, Referer or callback query, even for an asset miss.
     const bare = new Request(url.origin + url.pathname, { method: request.method })
     const response = await runtime.asset(bare)
-    if (url.pathname !== '/h11/sw.js') return response
+    if (
+      url.search ||
+      response.status !== 200 ||
+      response.headers.has('Set-Cookie') ||
+      /private|no-store/i.test(response.headers.get('Cache-Control') || '') ||
+      !/^\/h11\/_nuxt\/(?:[\w.-]+\.)?[\w-]{8}\.(?:js|css|woff2?)$/.test(url.pathname) ||
+      !/^(?:application\/(?:javascript|font-woff|octet-stream)|text\/(?:javascript|css)|font\/woff2?)(?:;|$)/i.test(
+        response.headers.get('Content-Type') || ''
+      )
+    )
+      return response
     const headers = new Headers(response.headers)
-    headers.set('Cache-Control', 'no-store, max-age=0')
-    headers.set('Service-Worker-Allowed', '/')
-    headers.set('Content-Type', 'application/javascript; charset=utf-8')
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable')
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,

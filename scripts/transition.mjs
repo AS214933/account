@@ -67,6 +67,8 @@ export async function prepareTransition(previous, current, output) {
       await copy(dir, name)
     for (const path of Object.keys(assets)) await copy(dir, 'assets' + path)
     for (const [path, sha] of Object.entries(extra.assets)) {
+      // A legacy static script would shadow the function's Service-Worker-Allowed header on ESA.
+      if (path === '/h11/sw.js') continue
       if (!(chunk.test(path) || publicFile.test(path)) || assets[path]) continue
       await copy(extraDir, 'assets' + path)
       assets[path] = sha

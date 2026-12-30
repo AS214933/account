@@ -16,6 +16,7 @@ const runtime = {
   platform: 'cloudflare',
   version: 'unit',
   shell: '<body/>',
+  worker: '',
   scriptHashes: '',
   origin: noFetch,
   asset: noFetch
@@ -159,14 +160,43 @@ test('protected headers never reach an asset binding and an asset miss is not HT
   assert.equal((await esa.fetch(request)).status, 404)
 })
 
-test('service worker is a public asset with root scope and no cache', async () => {
-  const result = await cloudflare.fetch(req('/h11/sw.js?cache-bust=1'), {
-    ASSETS: { fetch: async () => new Response('self.addEventListener("fetch",()=>{})') }
-  })
-  assert.equal(result.status, 200)
-  assert.equal(result.headers.get('cache-control'), 'no-store, max-age=0')
-  assert.equal(result.headers.get('service-worker-allowed'), '/')
-  assert.equal(result.headers.get('content-type'), 'application/javascript; charset=utf-8')
+test('both functions serve the same worker without a shadowing static file', async () => {
+  assert.equal(manifest.assets['/h11/sw.js'], undefined)
+  const scripts = new Set()
+  for (const client of [cloudflare, esa]) {
+    const result = await client.fetch(req('/h11/sw.js?cache-bust=1'))
+    assert.equal(result.status, 200)
+    assert.equal(result.headers.get('cache-control'), 'no-store, max-age=0')
+    assert.equal(result.headers.get('service-worker-allowed'), '/')
+    assert.equal(result.headers.get('content-type'), 'application/javascript; charset=utf-8')
+    const script = await result.text()
+    scripts.add(script)
+    for (const path of Object.keys(manifest.assets)) {
+      assert.equal(script.includes(path), /\.(?:js|css|woff2?)$/.test(path), path)
+    }
+    assert.equal((await client.fetch(req('/h11/sw.js', { method: 'HEAD' }))).body, null)
+  }
+  assert.equal(scripts.size, 1)
+})
+test('long cache headers apply only to successful immutable static resources', async () => {
+  const assetPath = Object.keys(manifest.assets).find((path) => path.endsWith('.js'))
+  for (const [path, status, mime, headers, immutable] of [
+    [assetPath, 200, 'text/javascript; charset=utf-8', {}, true],
+    [assetPath + '?test=1', 200, 'text/javascript', {}, false],
+    [assetPath, 200, 'text/html', {}, false],
+    [assetPath, 200, 'text/javascript', { 'Set-Cookie': 'test=1' }, false],
+    [assetPath, 200, 'text/javascript', { 'Cache-Control': 'private, no-store' }, false],
+    [assetPath, 404, 'text/javascript', {}, false],
+    ['/h11/_nuxt/THIRD-PARTY.txt', 200, 'text/plain', {}, false],
+    ['/h11/brand/logo-dark.png', 200, 'image/png', {}, false]
+  ]) {
+    const response = await handle(req(path), {
+      ...runtime,
+      asset: async () =>
+        new Response('static', { status, headers: { 'Content-Type': mime, ...headers } })
+    })
+    assert.equal(response.headers.get('cache-control')?.includes('immutable') || false, immutable)
+  }
 })
 test('private diagnostics, HEAD, wrong host and non-page verbs', async () => {
   for (const [platform, client] of [

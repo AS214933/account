@@ -31,11 +31,24 @@ for (const name of (await readdir(staticDir, { recursive: true, withFileTypes: t
 )) {
   const path = resolve(name.parentPath, name.name)
   const id = '/h11/' + path.slice(staticDir.length + 1).replaceAll('\\', '/')
-  if (!/^\/h11\/(?:_nuxt\/|brand\/|LICENSE\.txt$|sw\.js$)/.test(id) || path.endsWith('.map'))
+  if (!/^\/h11\/(?:_nuxt\/|brand\/|LICENSE\.txt$)/.test(id) || path.endsWith('.map'))
     throw new Error('Unintended asset ' + id)
   assets[id] = hash(await readFile(path))
 }
 if (!assets['/h11/brand/logo-light.png']) throw new Error('Brand files missing')
+const cacheable = Object.keys(assets)
+  .filter((path) => /^\/h11\/_nuxt\/(?:[\w.-]+\.)?[\w-]{8}\.(?:js|css|woff2?)$/.test(path))
+  .sort()
+const worker = (
+  await build({
+    entryPoints: ['edge/asset-worker.js'],
+    bundle: true,
+    write: false,
+    minify: true,
+    target: 'es2022',
+    define: { H11_ASSETS: JSON.stringify(cacheable) }
+  })
+).outputFiles[0].text
 // Cloudflare's route matcher includes the query string. The trailing wildcard keeps
 // OAuth state and activation links on this worker. classify() still checks exact paths.
 const paths = [...pages, ...Object.keys(nativeFlows), sourceReturn]
@@ -73,6 +86,7 @@ const cfConfig = (await readFile('wrangler.toml', 'utf8')).replaceAll('release/'
 const version = hash(
   JSON.stringify([
     html,
+    worker,
     routes,
     esaRoutes,
     esaConfig,
@@ -95,6 +109,7 @@ for (const platform of ['cloudflare', 'esa']) {
     minify: true,
     define: {
       H11_HTML: JSON.stringify(html),
+      H11_WORKER: JSON.stringify(worker),
       H11_RELEASE: JSON.stringify(version),
       H11_HASHES: JSON.stringify(scriptHashes)
     },

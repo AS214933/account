@@ -6,7 +6,8 @@ import cf from '../release/cloudflare/index.js'
 import esa from '../release/esa/index.js'
 import { demoOrigin } from './demo.mjs'
 
-const port = process.argv.includes('--test') ? 4181 : 4182
+const testMode = process.argv.includes('--test')
+const port = testMode ? 4181 : 4182
 const local = 'http://127.0.0.1:' + port
 const manifest = JSON.parse(await readFile('release/routes.json', 'utf8'))
 const mime = {
@@ -31,7 +32,11 @@ globalThis.fetch = demoOrigin
 const server = createServer(async (req, res) => {
   try {
     const target = new URL(req.url, local)
-    if (target.origin !== local || req.headers.host !== '127.0.0.1:' + port) {
+    // WebAuthn needs a hostname as RP ID. Keep the alternate host test-only
+    // and serve it directly, with the listener still bound to loopback.
+    const validHost =
+      req.headers.host === '127.0.0.1:' + port || (testMode && req.headers.host === 'localhost:' + port)
+    if (target.origin !== local || !validHost) {
       res.writeHead(400).end()
       return
     }

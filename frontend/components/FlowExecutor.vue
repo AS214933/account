@@ -9,6 +9,7 @@ import {
   CircleCheck,
   LoaderCircle
 } from '@lucide/vue'
+import { flowAt } from '~~/shared/portal'
 // Keep the first login and OAuth bundle small. These stages are only reached
 // after the executor answers with the corresponding challenge.
 const AuthenticatorStep = defineAsyncComponent(() => import('./AuthenticatorStep.vue'))
@@ -20,7 +21,8 @@ const { kind, resume } = props
 const auth = useAuthStore()
 const route = useRoute()
 const config = useRuntimeConfig().public
-const incoming = useNuxtApp().$incomingQuery()
+const nuxt = useNuxtApp()
+const incoming = nuxt.$incomingQuery()
 const query = flowQuery(incoming)
 const continuation = handoff(incoming)
 const hasToken = new URLSearchParams(query).has('flow_token')
@@ -58,6 +60,24 @@ const title = computed(() =>
 useHead(() => ({ title: title.value }))
 const setup = setupKinds.includes(kind)
 const login = kind === 'login'
+// Only a same-tab switch to the manual passkey page may inherit this choice.
+// Do not accept it from a URL, remember a username, or persist it across visits.
+const passkeyChoice = useState('passkey-session-choice', () => false)
+const remember = ref(kind === 'passkey' && passkeyChoice.value)
+passkeyChoice.value = false
+const sessionNotice = useState('session-notice', () => '')
+const choosingSession = ref(false)
+let sessionChoice = null
+const showRemember = computed(
+  () =>
+    (login && ['ak-stage-identification', 'ak-stage-password'].includes(stage.value)) ||
+    (kind === 'passkey' && stage.value === validateStage)
+)
+const { available: autofill, cancel: cancelAutofill } = usePasskeyAutofill(
+  computed(() => (login ? c.value : null)),
+  busy,
+  submitLogin
+)
 const recovery = recoveryKinds.includes(kind)
 const back = setup
   ? ['totp', 'webauthn', 'codes'].includes(kind)
@@ -107,6 +127,9 @@ const buttonText = computed(() => {
 })
 const onStart = () => {
   if (busy.value) return
+  if (started.value) remember.value = false
+  sessionChoice = null
+  sessionNotice.value = ''
   started.value = true
   return begin()
 }
@@ -122,6 +145,21 @@ watch(c, async (next) => {
   password.value = ''
   captchaToken.value = ''
   processing.value = false
+  if (next.component === 'ak-stage-user-login' && sessionChoice !== null) {
+    // Consume the choice once, only on the stage that sets session expiry.
+    // A repeated challenge or failed POST falls back to the explicit buttons.
+    const remember_me = sessionChoice
+    sessionChoice = null
+    if (!Object.keys(next.response_errors ?? {}).length) {
+      choosingSession.value = true
+      try {
+        await submit({ remember_me })
+      } finally {
+        choosingSession.value = false
+      }
+      return
+    }
+  }
   if (next.component === 'xak-flow-redirect') {
     const out = destination({
       kind,
@@ -136,7 +174,12 @@ watch(c, async (next) => {
       else window.location.replace(out.href)
     } else if (out.error || auth.error) error.value = auth.error || out.error
     else if (out.message) result.value = out
-    else await navigateTo(out.path, { replace: true })
+    else {
+      if (sessionChoice === true && out.path.startsWith('/account/')) {
+        sessionNotice.value = '已登录。身份服务未提供延长会话选项，本次会话使用默认时长。'
+      }
+      await navigateTo(out.path, { replace: true })
+    }
     return
   }
   if (next.component === 'ak-stage-email') {
@@ -154,6 +197,13 @@ watch(c, async (next) => {
     form.value?.querySelector('input:not([type=hidden])')?.focus({ preventScroll: true })
   }
 })
+
+function submitLogin(payload) {
+  if (busy.value || interrupted.value || complete.value) return
+  cancelAutofill()
+  if (showRemember.value) sessionChoice = remember.value
+  return submit(payload)
+}
 
 async function answer() {
   if (busy.value || processing.value) return
@@ -189,6 +239,7 @@ async function answer() {
     default:
       return
   }
+  if (showRemember.value) return submitLogin(payload)
   await submit(payload)
 }
 async function verifyCaptcha(token) {
@@ -208,6 +259,7 @@ function retry() {
   error.value = ''
 }
 function startSource(provider) {
+  cancelAutofill()
   // Authentik owns source state and carries provider-initiated continuations through OAuth.
   // In particular do not overwrite next with a generic portal URL on an app login.
   const url = new URL(provider.href)
@@ -221,6 +273,29 @@ const passkeyHref = computed(() =>
     ? safeLink(c.value.passwordless_url)
     : '/login/passkey' + continuation
 )
+async function openPasskey(event) {
+  if (busy.value) return event.preventDefault()
+  cancelAutofill()
+  const url = new URL(passkeyHref.value, window.location.origin)
+  if (!remember.value || flowAt(url.pathname) !== 'passkey' || url.searchParams.has('h11_native')) return
+  event.preventDefault()
+  passkeyChoice.value = true
+  // navigateTo can resolve before the next page's async setup has mounted.
+  // Consume the flag in that setup, and clear it on a redirect or navigation error.
+  const clear = () => {
+    passkeyChoice.value = false
+  }
+  const off = nuxt.hooks.hookOnce('page:finish', clear)
+  let reached = false
+  try {
+    reached = !(await navigateTo(url.pathname + url.search + url.hash))
+  } finally {
+    if (!reached) {
+      off()
+      clear()
+    }
+  }
+}
 function cancelConsent() {
   window.location.replace('/flows/-/cancel/?next=' + encodeURIComponent('/account/applications'))
 }
@@ -242,7 +317,7 @@ function cancelConsent() {
       </p>
       <p v-if="stage === 'ak-stage-password' && c.pending_user" class="hint">
         <UserRound :size="16" /> {{ c.pending_user }}
-        <button v-if="!resume" type="button" class="link push" :disabled="busy" @click="begin">
+        <button v-if="!resume" type="button" class="link push" :disabled="busy" @click="onStart">
           切换账号
         </button>
       </p>
@@ -297,21 +372,24 @@ function cancelConsent() {
       <input v-for="(value, key) in c.attrs" :key="key" type="hidden" :name="key" :value="value" />
       <button class="primary">返回应用</button>
     </form>
-    <AuthenticatorStep
-      v-else-if="stage === validateStage"
-      :challenge="c"
-      :busy="busy"
-      :notify="notifyDevice"
-      @answer="submit"
-      @problem="error = $event"
-    />
+    <template v-else-if="stage === validateStage">
+      <AuthenticatorStep
+        :challenge="c"
+        :busy="busy"
+        :notify="notifyDevice"
+        @answer="submitLogin"
+        @problem="error = $event"
+      />
+      <RememberSession v-if="showRemember" v-model="remember" :disabled="busy" />
+    </template>
     <SetupDevice
       v-else-if="
         [
           'ak-stage-authenticator-totp',
           'ak-stage-authenticator-static',
           'ak-stage-authenticator-webauthn'
-        ].includes(stage)
+        ].includes(stage) ||
+        (stage === 'ak-stage-authenticator-email' && c.email_required === false)
       "
       :key="step"
       :challenge="c"
@@ -350,11 +428,16 @@ function cancelConsent() {
       <NuxtLink class="secondary" to="/">返回首页</NuxtLink>
     </template>
     <template v-else-if="stage === 'ak-stage-user-login'">
-      <p class="muted">只在自己的设备上保持登录。</p>
-      <button class="primary" :disabled="busy" @click="submit({ remember_me: true })">保持登录</button>
-      <button class="secondary" :disabled="busy" @click="submit({ remember_me: false })">
-        仅本次登录
-      </button>
+      <p v-if="choosingSession" class="hint" role="status">
+        <LoaderCircle class="spin" :size="17" /> 正在登录…
+      </p>
+      <template v-else>
+        <p class="muted">只在自己的设备上保持登录。</p>
+        <button class="primary" :disabled="busy" @click="submit({ remember_me: true })">记住会话</button>
+        <button class="secondary" :disabled="busy" @click="submit({ remember_me: false })">
+          仅本次登录
+        </button>
+      </template>
     </template>
     <template v-else-if="stage === 'ak-stage-captcha'">
       <CaptchaStage
@@ -385,7 +468,7 @@ function cancelConsent() {
             id="identity"
             name="uid_field"
             :type="isEmailOnly ? 'email' : 'text'"
-            autocomplete="username"
+            :autocomplete="autofill ? 'username webauthn' : 'username'"
             :placeholder="isEmailOnly ? 'name@example.com' : '请输入' + uidLabel(c)"
             required
             autocapitalize="none"
@@ -410,10 +493,11 @@ function cancelConsent() {
           id="password"
           name="password"
           :allow="c.allow_show_password !== false"
-          autocomplete="current-password"
+          :autocomplete="autofill ? 'current-password webauthn' : 'current-password'"
           required
         />
       </div>
+      <RememberSession v-if="showRemember" v-model="remember" :disabled="busy" />
       <PromptFields
         v-if="stage === 'ak-stage-prompt'"
         ref="prompt"
@@ -456,7 +540,11 @@ function cancelConsent() {
     </template>
 
     <template v-if="login && stage === 'ak-stage-identification'">
-      <a v-if="c.passwordless_url && passkeyHref" :href="passkeyHref" class="secondary"
+      <a
+        v-if="c.passwordless_url && passkeyHref"
+        :href="passkeyHref"
+        class="secondary"
+        @click.exact="openPasskey"
         ><Fingerprint :size="18" /> 使用通行密钥</a
       >
       <template v-if="providers.length">
@@ -504,7 +592,11 @@ function cancelConsent() {
       class="link inline small"
       ><ArrowLeft :size="15" /> {{ setup ? '返回账号中心' : recovery ? '其他找回方式' : '返回登录' }}</a
     >
-    <NuxtLink v-if="kind === 'passkey' && !complete && !result" class="link" :to="'/login' + continuation">
+    <NuxtLink
+      v-if="kind === 'passkey' && !complete && !result"
+      class="link"
+      :to="'/login' + continuation"
+    >
       使用密码登录
     </NuxtLink>
     <a

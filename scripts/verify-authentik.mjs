@@ -23,6 +23,7 @@ const endpoints = {
   '/core/authenticated_sessions/': ['get', 'user__username'],
   '/core/authenticated_sessions/{uuid}/': ['delete'],
   '/authenticators/all/': ['get'],
+  '/stages/all/user_settings/': ['get'],
   '/sources/user_connections/all/': ['get', 'user'],
   '/sources/user_connections/all/{id}/': ['delete'],
   '/sources/all/user_settings/': ['get'],
@@ -67,8 +68,8 @@ fields('DeviceChallenge', 'device_class device_uid challenge last_used')
 fields('LoginSource', 'name icon_url challenge')
 const stages = {
   identification: [
-    'user_fields password_fields pending_user_identifier passwordless_url sources captcha_stage',
-    'uid_field password captcha_token'
+    'user_fields password_fields pending_user_identifier passwordless_url sources captcha_stage passkey_challenge',
+    'uid_field password captcha_token passkey'
   ],
   password: ['pending_user', 'password'],
   prompt: ['fields', ''],
@@ -80,6 +81,7 @@ const stages = {
     'code selected_challenge selected_stage webauthn duo'
   ],
   'authenticator-static': ['codes', ''],
+  'authenticator-email': ['email email_required', 'code'],
   'authenticator-totp': ['config_url', 'code'],
   'authenticator-webauthn': ['registration', 'response'],
   'user-login': ['', 'remember_me'],

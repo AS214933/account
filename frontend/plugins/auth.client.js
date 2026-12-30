@@ -1,3 +1,5 @@
+import { nativeFlows } from '~~/shared/portal'
+
 export default defineNuxtPlugin(async () => {
   const auth = useAuthStore()
   // Public flow pages can start their Authentik executor immediately. The
@@ -6,9 +8,12 @@ export default defineNuxtPlugin(async () => {
   if (path === '/' || path.startsWith('/account')) void auth.fetchSession()
   const registerServiceWorker = () => {
     if (!('serviceWorker' in navigator)) return
-    navigator.serviceWorker
-      .register('/h11/sw.js', { scope: '/h11/', updateViaCache: 'none' })
-      .catch(() => {})
+    // Scope is matched against the client document, not the assets it requests.
+    const scope = Object.hasOwn(nativeFlows, path)
+      ? path
+      : path.match(/^\/(?:login|account|register|recover)(?=\/|$)/)?.[0]
+    if (!scope) return
+    navigator.serviceWorker.register('/h11/sw.js', { scope, updateViaCache: 'none' }).catch(() => {})
   }
   if ('requestIdleCallback' in window)
     window.requestIdleCallback(registerServiceWorker, { timeout: 3000 })

@@ -49,6 +49,8 @@ test('匿名访问敏感设置时先登录，登录后只执行原目标的设�
 })
 
 test('浏览器虚拟验证器可以创建通行密钥并响应登录挑战', async ({ page, context, ak }) => {
+  // One test spans two full navigations, native credential creation and authentication.
+  test.slow()
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable')
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -73,15 +75,7 @@ test('浏览器虚拟验证器可以创建通行密钥并响应登录挑战', as
     timeout: 10000,
     attestation: 'none'
   }
-  // Use localhost for the RP suffix rule, retaining the same loopback-only fixture service.
-  await page.route('http://localhost:4181/**', async (r) => {
-    const request = r.request()
-    const url = new URL(request.url())
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/flows/')) return r.fallback()
-    return r.fulfill({
-      response: await r.fetch({ url: 'http://127.0.0.1:4181' + url.pathname + url.search })
-    })
-  })
+  // Use the test server's localhost alias for the WebAuthn RP suffix rule.
   await context.addCookies([
     { url: 'http://localhost:4181', name: 'authentik_csrf', value: 'csrf-fixture' },
     { url: 'http://localhost:4181', name: 'authentik_session', value: 'session-fixture', httpOnly: true }
@@ -103,14 +97,19 @@ test('浏览器虚拟验证器可以创建通行密钥并响应登录挑战', as
       timeout: 10000
     }
     ak.me = null
-    ak.enqueue(challenge, signed)
-    await page.goto('http://localhost:4181/login/passkey')
+    ak.enqueue(identify, challenge, { component: 'ak-stage-user-login' }, signed)
+    await page.goto('http://localhost:4181/login')
+    await page.getByRole('checkbox', { name: '记住会话' }).check()
+    await page.getByRole('link', { name: '使用通行密钥' }).click()
+    await expect(page).toHaveURL('http://localhost:4181/login/passkey')
     await expect(page.getByRole('link', { name: '使用密码登录', exact: true })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: '记住会话' })).toBeChecked()
     await click(page, '验证通行密钥')
     await heading(page, '个人资料')
     expect(ak.posts[1].slug).toBe('h11-passkey-login')
     expect(ak.posts[1].body.webauthn.id).toBe(created.id)
     expect(ak.posts[1].body.webauthn.response.authenticatorData).toBeTruthy()
+    expect(ak.posts[2].body).toEqual({ component: 'ak-stage-user-login', remember_me: true })
   } finally {
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
     await cdp.send('WebAuthn.disable')

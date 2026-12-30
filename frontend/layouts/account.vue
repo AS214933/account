@@ -10,6 +10,10 @@ import {
   ArrowUpRight
 } from '@lucide/vue'
 const auth = useAuthStore()
+const sessionNotice = useState('session-notice', () => '')
+onBeforeUnmount(() => {
+  sessionNotice.value = ''
+})
 const route = useRoute()
 const items = [
   ['profile', '个人资料', UserRound],
@@ -60,6 +64,7 @@ useHead(() => ({ title: current.value }))
       </aside>
       <section class="glass account-main">
         <h1>{{ current }}</h1>
+        <p v-if="sessionNotice" class="notice" role="status">{{ sessionNotice }}</p>
         <slot />
       </section>
     </main>

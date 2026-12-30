@@ -1,7 +1,6 @@
 <script setup>
 import { startRegistration } from '@simplewebauthn/browser'
 import { KeyRound } from '@lucide/vue'
-import QRCode from 'qrcode'
 const props = defineProps({ challenge: { type: Object, required: true }, busy: Boolean })
 const emit = defineEmits(['answer', 'problem'])
 const c = props.challenge
@@ -18,7 +17,9 @@ const secret = computed(() => {
 })
 onMounted(async () => {
   if (c.component === 'ak-stage-authenticator-totp' && c.config_url) {
-    qr.value = await QRCode.toDataURL(c.config_url, { width: 220, margin: 2 }).catch(() => '')
+    qr.value = await import('qrcode')
+      .then(({ default: QRCode }) => QRCode.toDataURL(c.config_url, { width: 220, margin: 2 }))
+      .catch(() => '')
   }
 })
 async function answer() {
@@ -40,7 +41,22 @@ async function answer() {
 </script>
 <template>
   <form class="stack" @submit.prevent="answer">
-    <template v-if="c.component === 'ak-stage-authenticator-totp'">
+    <template v-if="c.component === 'ak-stage-authenticator-email'">
+      <p class="muted">请查收发往 {{ c.email || '账号邮箱' }} 的验证码，确认后即可用于登录验证。</p>
+      <div class="field">
+        <label for="email-otp">邮箱验证码</label>
+        <input
+          id="email-otp"
+          name="code"
+          required
+          v-model="code"
+          autocomplete="one-time-code"
+          inputmode="numeric"
+        />
+      </div>
+      <button class="primary" :disabled="busy || !code.trim()">验证并绑定</button>
+    </template>
+    <template v-else-if="c.component === 'ak-stage-authenticator-totp'">
       <p class="muted">使用验证器应用扫描二维码，再输入应用中的动态验证码。</p>
       <img class="qr" alt="验证器设置二维码" v-if="qr" :src="qr" />
       <details v-if="secret">

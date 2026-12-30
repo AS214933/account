@@ -1,11 +1,31 @@
 <script setup>
-import { Fingerprint, Smartphone, KeyRound, ShieldCheck, ChevronRight } from '@lucide/vue'
+import { Fingerprint, Smartphone, KeyRound, ShieldCheck, ChevronRight, Mail } from '@lucide/vue'
 definePageMeta({ middleware: 'auth', layout: 'account' })
 const options = [
   ['passkey', '添加通行密钥', Fingerprint],
   ['totp', '设置验证器', Smartphone],
   ['codes', '生成恢复码', KeyRound]
 ]
+const auth = useAuthStore()
+const ak = useAuthentik()
+const emailSetup = ref('')
+onMounted(async () => {
+  if (!auth.user?.email) return
+  // Only advertise a configuration flow actually offered by this instance.
+  // Never prefetch it: starting a setup stage can send a one-time code.
+  try {
+    const settings = await ak('/stages/all/user_settings/')
+    const stage = settings.find(
+      (s) =>
+        s.component === 'ak-user-settings-authenticator-email' &&
+        /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.object_uid) &&
+        s.configure_url === '/flows/-/configure/' + s.object_uid + '/'
+    )
+    emailSetup.value = stage?.configure_url || ''
+  } catch {
+    // Existing authenticators remain manageable without optional setup metadata.
+  }
+})
 const { rows, busy, error, notice, load, pending, remove } = useCollection(async (ak) =>
   (await listAll(ak, '/authenticators/all/')).map((device) => ({
     id: device.pk,
@@ -60,6 +80,13 @@ function revoke() {
     </section>
     <section>
       <h2>添加验证方式</h2>
+      <a
+        v-if="emailSetup && !busy && !error && !rows.some((d) => d.kind === 'email')"
+        :href="emailSetup"
+        class="row interactive"
+      >
+        <Mail /><span class="grow">设置邮箱验证码</span><ChevronRight />
+      </a>
       <NuxtLink
         v-for="[id, label, icon] of options"
         :key="id"

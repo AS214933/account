@@ -1,5 +1,39 @@
 import { test, expect, redirect, prompt, field, click, type, heading } from './fixtures.mjs'
 
+test('只有已配置的本站邮箱验证器才显示绑定入口，不预取或重复绑定', async ({ page, ak }) => {
+  await ak.signIn()
+  const id = '01234567-89ab-4cde-8fab-0123456789ab'
+  const configure = '/flows/-/configure/' + id + '/'
+  const stage = { object_uid: id, component: 'ak-user-settings-authenticator-email' }
+  const devices = [
+    { type: 'authentik_stages_authenticator_webauthn.WebAuthnDevice', pk: '12', name: '密钥' }
+  ]
+  let configureRequests = 0
+  await page.route('**/api/v3/authenticators/all/**', (r) => r.fulfill({ json: devices }))
+  await page.route('**/api/v3/stages/all/user_settings/**', (r) =>
+    r.fulfill({
+      json: [
+        { ...stage, configure_url: 'https://outside.example.org/' },
+        { ...stage, configure_url: '/flows/-/cancel/' },
+        { ...stage, configure_url: configure }
+      ]
+    })
+  )
+  await page.route('**/flows/-/configure/**', (r) => {
+    configureRequests++
+    return r.fulfill({ body: 'Started' })
+  })
+  await page.goto('/account/mfa')
+  const setup = page.getByRole('link', { name: '设置邮箱验证码' })
+  await expect(setup).toHaveAttribute('href', configure)
+  expect(configureRequests).toBe(0)
+  devices.push({ type: 'authentik_stages_authenticator_email.EmailDevice', pk: '42', name: '邮箱设备' })
+  await page.reload()
+  await expect(page.getByText('邮箱设备')).toBeVisible()
+  await expect(setup).toHaveCount(0)
+  expect(configureRequests).toBe(0)
+})
+
 const profile = prompt(
   field('name', 'text', '昵称', { initial_value: '春日' }),
   field('h11_picture', 'file', '头像', { required: false, order: 2 }),

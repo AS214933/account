@@ -66,6 +66,7 @@ export function stageTitle(kind, c) {
   if (comp === 'ak-stage-access-denied') return '无法继续'
   if (comp === 'ak-stage-flow-error') return '流程遇到问题'
   if (comp === 'ak-stage-email') return '请查收邮件'
+  if (comp === 'ak-stage-authenticator-email') return '设置邮箱验证码'
   if (comp === 'ak-stage-consent') return '授权应用'
   if (comp === 'ak-stage-session-end') return '已退出应用'
   if (comp === 'ak-stage-user-login') return '保持登录状态？'

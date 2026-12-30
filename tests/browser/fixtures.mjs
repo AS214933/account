@@ -47,6 +47,7 @@ export const test = base.extend({
             : { status: 403, json: { detail: 'Authentication required' } }
         )
       }
+      if (url.pathname === '/api/v3/stages/all/user_settings/') return r.fulfill({ json: [] })
       if (url.pathname === '/flows/-/cancel/') {
         state.cancels++
         return r.fulfill({ status: 302, headers: { location: '/login' } })

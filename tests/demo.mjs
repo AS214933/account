@@ -81,6 +81,7 @@ const steps = {
   }
 }
 const collections = {
+  '/api/v3/stages/all/user_settings/': [],
   '/api/v3/core/applications/': {
     results: [
       {

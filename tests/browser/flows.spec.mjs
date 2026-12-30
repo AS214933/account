@@ -45,7 +45,6 @@ test('用户名登录，连续回车只提交一次，换边缘仍能通过验�
   await click(page, '身份验证器应用')
   await type(page, '身份验证器应用', '012345')
   await click(page, '验证')
-  await click(page, '仅本次登录')
   await heading(page, '用户组')
   expect(ak.posts[1].headers.cookie).toContain('test_edge=esa')
   expect(ak.posts[2].body.code).toBe('012345')
