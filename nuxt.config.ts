@@ -7,6 +7,16 @@ export default defineNuxtConfig({
   spaLoadingTemplate: 'spa-loading-template.html',
   devtools: { enabled: false },
   telemetry: false,
+  hooks: {
+    'build:manifest'(manifest) {
+      // One shell serves every route. Speculative script prefetch would fetch account
+      // chunks on login and duplicate imports already in the service worker cache.
+      // Leave entry modulepreload hints and normal dynamic imports intact.
+      for (const chunk of Object.values(manifest)) {
+        if (chunk.resourceType === 'script') chunk.prefetch = false
+      }
+    }
+  },
   vite: { build: { license: { fileName: 'h11/_nuxt/THIRD-PARTY.txt' } } },
   compatibilityDate: '2026-07-01',
   modules: ['@pinia/nuxt'],

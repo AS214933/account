@@ -6,6 +6,7 @@ for (const edge of ['cloudflare', 'esa']) {
   test(
     edge + ' 登录页可复用脚本，登录挑战、重定向和查询参数均不进入缓存',
     async ({ page, context, baseURL }) => {
+      test.slow()
       await context.addCookies([{ url: baseURL, name: 'test_edge', value: edge }])
       const responses = []
       page.on('response', (response) => {
@@ -36,10 +37,20 @@ for (const edge of ['cloudflare', 'esa']) {
         await fetch('/h11/status')
         await fetch('/api/v3/core/users/me/')
       }, script)
+      // A response labelled "fromServiceWorker" can itself come from the network.
+      // Refuse network requests for warm URLs, including redundant prefetch hints.
+      const misses = []
+      await context.route(baseURL + '/h11/_nuxt/**', (route) => {
+        const url = route.request().url()
+        if (!items.includes(url)) return route.continue()
+        misses.push(new URL(url).pathname)
+        return route.abort()
+      })
       responses.length = 0
       await page.reload()
       await expect(page.getByLabel('用户名或邮箱')).toBeVisible()
       expect(responses.some((r) => r.sw && r.path === new URL(script).pathname)).toBe(true)
+      expect(misses).toEqual([])
       expect(responses.some((r) => !r.sw && r.path.startsWith('/api/v3/flows/executor/'))).toBe(true)
       expect(responses.filter((r) => r.sw && !r.path.startsWith('/h11/_nuxt/'))).toEqual([])
       expect(

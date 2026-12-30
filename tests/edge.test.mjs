@@ -38,6 +38,8 @@ test('the same HTML is served on both platforms even for deep links and OAuth qu
       assert.equal(res.status, 200, path)
       const html = await res.text()
       assert.ok(html.startsWith('<!DOCTYPE html>'))
+      assert.match(html, /<link\b[^>]*rel="modulepreload"[^>]*\/h11\/_nuxt\//)
+      assert.doesNotMatch(html, /<link\b(?=[^>]*rel="prefetch")(?=[^>]*as="script")[^>]*>/)
       assert.ok(!html.includes('one-time-123'))
       files.add(sha(html))
       assert.equal(res.headers.get('X-H11-Release'), manifest.version)
