@@ -7,7 +7,7 @@ export default defineNuxtPlugin(async () => {
   const registerServiceWorker = () => {
     if (!('serviceWorker' in navigator)) return
     navigator.serviceWorker
-      .register('/h11/sw.js', { scope: '/', updateViaCache: 'none' })
+      .register('/h11/sw.js', { scope: '/h11/', updateViaCache: 'none' })
       .catch(() => {})
   }
   if ('requestIdleCallback' in window)
