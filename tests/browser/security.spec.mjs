@@ -105,6 +105,7 @@ test('浏览器虚拟验证器可以创建通行密钥并响应登录挑战', as
     ak.me = null
     ak.enqueue(challenge, signed)
     await page.goto('http://localhost:4181/login/passkey')
+    await expect(page.getByRole('link', { name: '使用密码登录', exact: true })).toBeVisible()
     await click(page, '验证通行密钥')
     await heading(page, '个人资料')
     expect(ak.posts[1].slug).toBe('h11-passkey-login')

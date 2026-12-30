@@ -504,6 +504,9 @@ function cancelConsent() {
       class="link inline small"
       ><ArrowLeft :size="15" /> {{ setup ? '返回账号中心' : recovery ? '其他找回方式' : '返回登录' }}</a
     >
+    <NuxtLink v-if="kind === 'passkey' && !complete && !result" class="link" :to="'/login' + continuation">
+      使用密码登录
+    </NuxtLink>
     <a
       v-if="(error && !complete) || stage === 'ak-stage-captcha' || c?.captcha_stage"
       class="link small"
