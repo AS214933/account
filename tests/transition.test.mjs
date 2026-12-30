@@ -15,7 +15,7 @@ test('two-phase promotion carries old and new chunks in both packages, rejects c
     const manifest = structuredClone(current)
     manifest.version = '0123456789abcdef'
     const fixture = '/h11/_nuxt/previous.js'
-    const fresh = Object.keys(manifest.assets).find((path) => path.endsWith('.js'))
+    const fresh = Object.keys(manifest.assets).find((path) => /^\/h11\/_nuxt\/.+\.js$/.test(path))
     delete manifest.assets[fresh]
     const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
     const save = () => writeFile(join(previous, 'routes.json'), JSON.stringify(manifest))

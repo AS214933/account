@@ -158,6 +158,16 @@ test('protected headers never reach an asset binding and an asset miss is not HT
   assert.equal(result.status, 404)
   assert.equal((await esa.fetch(request)).status, 404)
 })
+
+test('service worker is a public asset with root scope and no cache', async () => {
+  const result = await cloudflare.fetch(req('/h11/sw.js?cache-bust=1'), {
+    ASSETS: { fetch: async () => new Response('self.addEventListener("fetch",()=>{})') }
+  })
+  assert.equal(result.status, 200)
+  assert.equal(result.headers.get('cache-control'), 'no-store, max-age=0')
+  assert.equal(result.headers.get('service-worker-allowed'), '/')
+  assert.equal(result.headers.get('content-type'), 'application/javascript; charset=utf-8')
+})
 test('private diagnostics, HEAD, wrong host and non-page verbs', async () => {
   for (const [platform, client] of [
     ['cloudflare', cloudflare],

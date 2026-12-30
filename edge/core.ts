@@ -15,7 +15,9 @@ export function classify(url: URL, method: string) {
   if (path.startsWith('/h11/')) {
     if (!read) return 'reject'
     if (path === '/h11/status') return 'status'
-    return /^\/h11\/(?:brand|_nuxt)\/[\w./-]+$/.test(path) || path === '/h11/LICENSE.txt'
+    return /^\/h11\/(?:brand|_nuxt)\/[\w./-]+$/.test(path) ||
+      path === '/h11/LICENSE.txt' ||
+      path === '/h11/sw.js'
       ? 'asset'
       : 'missing'
   }
@@ -76,7 +78,17 @@ export async function handle(request: Request, runtime: Runtime): Promise<Respon
   if (route === 'asset') {
     // Assets receive no Cookie, Authorization, Referer or callback query, even for an asset miss.
     const bare = new Request(url.origin + url.pathname, { method: request.method })
-    return runtime.asset(bare)
+    const response = await runtime.asset(bare)
+    if (url.pathname !== '/h11/sw.js') return response
+    const headers = new Headers(response.headers)
+    headers.set('Cache-Control', 'no-store, max-age=0')
+    headers.set('Service-Worker-Allowed', '/')
+    headers.set('Content-Type', 'application/javascript; charset=utf-8')
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers
+    })
   }
   const base = privateHeaders(runtime)
   if (route === 'connected')

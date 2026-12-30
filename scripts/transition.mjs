@@ -9,7 +9,7 @@ import { host } from '../shared/portal.ts'
 
 const chunk = /^\/h11\/_nuxt\/[\w.-]+\.(?:js|css|woff2?)$/
 const publicFile =
-  /^\/h11\/(?:brand\/(?:logo|favicon)-(?:dark|light)\.png|LICENSE\.txt|_nuxt\/THIRD-PARTY\.txt)$/
+  /^\/h11\/(?:brand\/(?:logo|favicon)-(?:dark|light)\.png|LICENSE\.txt|sw\.js|_nuxt\/THIRD-PARTY\.txt)$/
 const entries = ['cloudflare', 'esa']
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const read = async (dir, name) => readFile(resolve(dir, name))
@@ -67,7 +67,7 @@ export async function prepareTransition(previous, current, output) {
       await copy(dir, name)
     for (const path of Object.keys(assets)) await copy(dir, 'assets' + path)
     for (const [path, sha] of Object.entries(extra.assets)) {
-      if (!chunk.test(path) || assets[path]) continue
+      if (!(chunk.test(path) || publicFile.test(path)) || assets[path]) continue
       await copy(extraDir, 'assets' + path)
       assets[path] = sha
     }

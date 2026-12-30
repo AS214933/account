@@ -31,7 +31,7 @@ for (const name of (await readdir(staticDir, { recursive: true, withFileTypes: t
 )) {
   const path = resolve(name.parentPath, name.name)
   const id = '/h11/' + path.slice(staticDir.length + 1).replaceAll('\\', '/')
-  if (!/^\/h11\/(?:_nuxt\/|brand\/|LICENSE\.txt$)/.test(id) || path.endsWith('.map'))
+  if (!/^\/h11\/(?:_nuxt\/|brand\/|LICENSE\.txt$|sw\.js$)/.test(id) || path.endsWith('.map'))
     throw new Error('Unintended asset ' + id)
   assets[id] = hash(await readFile(path))
 }
