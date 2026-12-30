@@ -24,6 +24,11 @@ const endpoints = {
   '/core/authenticated_sessions/{uuid}/': ['delete'],
   '/authenticators/all/': ['get'],
   '/stages/all/user_settings/': ['get'],
+  '/stages/user_login/': ['get'],
+  '/stages/user_login/{stage_uuid}/': ['patch'],
+  '/stages/authenticator/email/': ['get'],
+  '/stages/authenticator/validate/': ['get'],
+  '/stages/authenticator/validate/{stage_uuid}/': ['patch'],
   '/sources/user_connections/all/': ['get', 'user'],
   '/sources/user_connections/all/{id}/': ['delete'],
   '/sources/all/user_settings/': ['get'],
@@ -61,6 +66,12 @@ fields(
 )
 fields('UserSourceConnection', 'pk source_obj user created')
 fields('UserSetting', 'object_uid component title configure_url icon_url')
+fields('FlowSet', 'slug')
+fields('UserLoginStage', 'pk flow_set session_duration remember_me_offset')
+fields('PatchedUserLoginStageRequest', 'remember_me_offset')
+fields('AuthenticatorValidateStage', 'pk flow_set device_classes')
+fields('PatchedAuthenticatorValidateStageRequest', 'device_classes')
+assert.ok(models.DeviceClassesEnum.enum.includes('email'))
 fields('AuthenticatedSession', 'uuid current user user_agent geo_ip last_ip last_used expires')
 fields('Device', 'pk name type confirmed last_used')
 fields('StagePrompt', 'field_key label type required initial_value order sub_text choices')
@@ -101,48 +112,58 @@ for (const [name, [incoming, outgoing]] of Object.entries(stages)) {
   fields(lookup('ChallengeTypes'), 'component ' + incoming)
   if (outgoing !== undefined) fields(lookup('FlowChallengeResponseRequest'), 'component ' + outgoing)
 }
-const blueprint = parseDocument(await readFile('authentik/h11-email-recovery.yaml', 'utf8'))
-assert.deepEqual(blueprint.errors, [])
-for (const warning of blueprint.warnings) assert.match(warning.message, /Unresolved tag: !(Find|KeyOf)/)
-const parsed = blueprint.toJS()
-const ids = new Map()
 const ajv = new Ajv({ strict: false, validateFormats: false, allErrors: true })
 const modelFor = (model) => {
   const def = schema.definitions['model_' + model]
   assert.ok(def, 'Unknown model ' + model)
   return { ...def, additionalProperties: false }
 }
-for (const [index, entry] of parsed.entries.entries()) {
-  const def = modelFor(entry.model)
-  const values = { ...entry.identifiers, ...entry.attrs }
-  for (const [section, obj] of Object.entries({ identifiers: entry.identifiers, attrs: entry.attrs })) {
-    for (const key of Object.keys(obj ?? {})) {
-      const node = blueprint.getIn(['entries', index, section, key], true)
-      if (!node.tag) continue
-      assert.equal(def.properties[key].format, 'uuid')
-      let target
-      if (node.tag === '!KeyOf') {
-        target = ids.get(obj[key])
-        assert.ok(target, 'Missing or forward reference ' + obj[key])
-      } else {
-        assert.equal(node.tag, '!Find')
-        const [model, [field, value]] = obj[key]
-        assert.ok(modelFor(model).properties[field])
-        assert.equal(value, 'default-password-change-prompt')
-        target = model
+async function validateBlueprint(file) {
+  const blueprint = parseDocument(await readFile(file, 'utf8'))
+  assert.deepEqual(blueprint.errors, [])
+  for (const warning of blueprint.warnings)
+    assert.match(warning.message, /Unresolved tag: !(Find|KeyOf)/)
+  const parsed = blueprint.toJS()
+  const ids = new Map()
+  for (const [index, entry] of parsed.entries.entries()) {
+    const def = modelFor(entry.model)
+    const values = { ...entry.identifiers, ...entry.attrs }
+    for (const [section, obj] of Object.entries({
+      identifiers: entry.identifiers,
+      attrs: entry.attrs
+    })) {
+      for (const key of Object.keys(obj ?? {})) {
+        const node = blueprint.getIn(['entries', index, section, key], true)
+        if (!node.tag) continue
+        assert.equal(def.properties[key].format, 'uuid')
+        let target
+        if (node.tag === '!KeyOf') {
+          target = ids.get(obj[key])
+          assert.ok(target, 'Missing or forward reference ' + obj[key])
+        } else {
+          assert.equal(node.tag, '!Find')
+          const [model, [field, value]] = obj[key]
+          assert.ok(modelFor(model).properties[field])
+          assert.equal(value, 'default-password-change-prompt')
+          target = model
+        }
+        if (key === 'target' || key === 'configure_flow') assert.equal(target, 'authentik_flows.flow')
+        if (key === 'stage') assert.ok(target.startsWith('authentik_stages_'))
+        // The importer resolves these references to database primary keys on the target instance.
+        values[key] = '00000000-0000-4000-8000-000000000000'
       }
-      if (key === 'target') assert.equal(target, 'authentik_flows.flow')
-      if (key === 'stage') assert.ok(target.startsWith('authentik_stages_'))
-      // The importer resolves these references to database primary keys on the target instance.
-      values[key] = '00000000-0000-4000-8000-000000000000'
+    }
+    assert.ok(ajv.validate(def, values), entry.model + ' ' + ajv.errorsText())
+    if (entry.id) {
+      assert.ok(!ids.has(entry.id), 'Duplicate blueprint id')
+      ids.set(entry.id, entry.model)
     }
   }
-  assert.ok(ajv.validate(def, values), entry.model + ' ' + ajv.errorsText())
-  if (entry.id) {
-    assert.ok(!ids.has(entry.id), 'Duplicate blueprint id')
-    ids.set(entry.id, entry.model)
-  }
+  return parsed.entries.length
 }
+const entries =
+  (await validateBlueprint('authentik/h11-email-recovery.yaml')) +
+  (await validateBlueprint('authentik/h11-email-mfa.yaml'))
 console.log(
   'authentik ' +
     api.info.version +
@@ -151,6 +172,6 @@ console.log(
     ' API paths · ' +
     Object.keys(stages).length +
     ' challenge types · ' +
-    parsed.entries.length +
+    entries +
     ' blueprint entries OK'
 )
