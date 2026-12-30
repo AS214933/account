@@ -21,6 +21,32 @@ const withPasskey = { ...identify, passkey_challenge: options, enable_remember_m
 const remember = (page) => page.getByRole('checkbox', { name: '记住会话' })
 const identity = (page) => page.getByLabel('用户名或邮箱')
 
+test('记住会话在窄屏上能用标签和键盘切换，高对比度下保留原生控件', async ({ page, ak }) => {
+  ak.enqueue(identify)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/login')
+  const box = remember(page)
+  await expect(box).toHaveAccessibleName('记住会话')
+  await expect(box).toHaveAccessibleDescription('30 天 · 仅限个人设备')
+  await expect(box).not.toBeChecked()
+  await expect(identity(page)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(box).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(box).toBeChecked()
+  const label = page.getByText('记住会话', { exact: true })
+  const bounds = await label.boundingBox()
+  expect(bounds.height).toBeGreaterThanOrEqual(44)
+  await label.click()
+  await expect(box).not.toBeChecked()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(box).not.toHaveCSS('appearance', 'none')
+  await box.check()
+  await expect(box).toBeChecked()
+  expect(ak.posts).toHaveLength(0)
+})
+
 test('源站要求绑定邮箱时，只向当前阶段提交验证码，地址由源站决定', async ({ page, ak }) => {
   const setup = {
     component: 'ak-stage-authenticator-email',
