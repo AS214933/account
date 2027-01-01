@@ -1,0 +1,14 @@
+{% extends "email/base.html" %}
+
+{% block content %}
+<div class="eyebrow">HYPERION 11 · INVITATION</div>
+<div class="heading" style="margin-top: 10px;">你收到了一份邀请</div>
+<div class="body-copy" style="margin-top: 20px;">你被邀请加入 {{ host }}。</div>
+<div class="body-copy" style="margin-top: 8px;">点击下面的按钮开始设置账号。</div>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top: 26px;"><tr><td class="button"><a id="confirm" href="{{ url }}" target="_blank" rel="noopener noreferrer">接受邀请</a></td></tr></table>
+{% if expires %}<div class="muted" style="margin-top: 16px;">邀请有效期至 {{ expires }}。</div>{% endif %}
+{% endblock %}
+
+{% block sub_content %}
+<tr><td class="rule" style="padding: 20px 36px 24px;"><div class="small">如果按钮无法打开，请复制下面的地址到浏览器。<br><a href="{{ url }}" target="_blank" rel="noopener noreferrer" style="word-break: break-all;">{{ url }}</a></div></td></tr>
+{% endblock %}

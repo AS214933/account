@@ -1,0 +1,13 @@
+{% extends "email/base.html" %}
+
+{% block content %}
+<div class="eyebrow">HYPERION 11 · ACCOUNT</div>
+<div class="heading" style="margin-top: 10px;">确认邮箱地址</div>
+<div class="body-copy" style="margin-top: 20px;">欢迎来到 Hyperion 11。</div>
+<div class="body-copy" style="margin-top: 8px;">点击下面的按钮，确认邮箱并继续完成账号激活。</div>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top: 26px;"><tr><td class="button"><a id="confirm" href="{{ url }}" target="_blank" rel="noopener noreferrer">确认邮箱并继续</a></td></tr></table>
+{% endblock %}
+
+{% block sub_content %}
+<tr><td class="rule" style="padding: 20px 36px 24px;"><div class="small">如果按钮无法打开，请复制下面的地址到浏览器。<br><a href="{{ url }}" target="_blank" rel="noopener noreferrer" style="word-break: break-all;">{{ url }}</a></div></td></tr>
+{% endblock %}

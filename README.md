@@ -2,7 +2,7 @@
 
 为 `sso.haori.ink` 定制的中文账号门户。用户可以登录、注册、找回密码、管理个人资料和登录安全。账号、权限、验证码、邮件、短信和会话都由同一个 Authentik 实例管理。
 
-**门户已在境内 ESA 和境外 Cloudflare 上线。** 两条线路共用 Authentik。登录时可选择记住会话 30 天。邮箱验证码的发信配置、启用条件和回滚见[登录配置](docs/authentik-login.md)。当前密码找回默认使用短信，邮箱找回单独控制。
+**门户已在境内 ESA 和境外 Cloudflare 上线。** 两条线路共用 Authentik。登录时可选择记住会话 30 天。邮箱验证码的发信配置、启用条件和回滚见[登录配置](docs/authentik-login.md)。当前密码找回默认使用短信，邮箱找回单独控制。Authentik 的 Hyperion 11 邮件模板见[邮件样式](docs/authentik-email.md)。
 
 [浅色登录页](docs/previews/login.png) · [深色登录页](docs/previews/dark.png) · [手机登录页](docs/previews/mobile.png) · [个人资料](docs/previews/account.png) · [手机个人资料](docs/previews/account-mobile.png)
 

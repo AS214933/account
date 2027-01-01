@@ -1,0 +1,10 @@
+HYPERION 11 · ACCOUNT
+
+确认邮箱地址
+
+欢迎来到 Hyperion 11。
+请打开下面的地址，确认邮箱并继续完成账号激活：
+
+{{ url }}
+
+Hyperion 11 · https://sso.haori.ink

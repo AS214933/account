@@ -1,0 +1,16 @@
+{% extends "email/base.html" %}
+
+{% block content %}
+<div class="eyebrow">HYPERION 11 · ACCOUNT SECURITY</div>
+<div class="heading" style="margin-top: 10px;">邮箱验证码</div>
+<div class="body-copy" style="margin-top: 20px;">你好，{{ user.username }}。</div>
+<div class="body-copy" style="margin-top: 8px;">请在登录页面输入下面的验证码，完成安全验证。</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top: 24px;">
+  <tr><td class="code" align="center">{{ token }}</td></tr>
+</table>
+<div class="muted" style="margin-top: 16px;">验证码有效期至 {{ expires }}。请勿将验证码告诉任何人。</div>
+{% endblock %}
+
+{% block sub_content %}
+<tr><td class="rule" style="padding: 20px 36px 24px;"><div class="small">如果这不是你的操作，请忽略此邮件并检查账号安全设置。</div></td></tr>
+{% endblock %}

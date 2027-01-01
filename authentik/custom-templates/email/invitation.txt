@@ -1,0 +1,12 @@
+HYPERION 11 · INVITATION
+
+你收到了一份邀请
+
+你被邀请加入 {{ host }}。请打开下面的地址开始设置账号：
+
+{{ url }}
+{% if expires %}
+邀请有效期至 {{ expires }}。
+{% endif %}
+
+Hyperion 11 · https://sso.haori.ink

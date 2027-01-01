@@ -1,0 +1,9 @@
+HYPERION 11 · EMAIL DELIVERY
+
+邮件配置测试成功
+
+Hyperion 11 已成功生成这封测试邮件。当前邮件连接可以发送品牌化 HTML 邮件。
+
+这是一封测试邮件，不需要任何操作。
+
+Hyperion 11 · https://sso.haori.ink
