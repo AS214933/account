@@ -15,7 +15,9 @@
 
 ## 部署
 
-把 `authentik/custom-templates` 以只读方式挂载到 Authentik `server` 和 `worker` 的 `/templates`，再重启两个服务。当前仓库没有源站容器权限，所以提交模板不会自动改变生产邮件。部署后在后台检查邮件阶段的模板选项仍为内置名称，并发送一封测试邮件验证 HTML 和纯文本部分。
+生产部署将 `authentik/custom-templates` 以只读方式挂载到 Authentik `server` 和 `worker` 的 `/templates`，再只重建这两个服务。当前生产主机 `/root/authentik` 已完成该部署，数据库、Redis、短信服务和现有流程没有改动。模板来源由 Django 的 `/templates` 目录优先加载。
+
+已完成的生产核验包括两个容器的健康状态、只读挂载、模板校验和、Django 实际渲染，以及所有内置邮件模板的加载来源。未发送额外测试邮件，因此 SMTP 凭据和发信流程没有被测试动作改变。
 
 ## 视觉实现
 
